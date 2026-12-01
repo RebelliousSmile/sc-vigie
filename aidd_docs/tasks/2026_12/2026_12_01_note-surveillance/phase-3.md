@@ -69,7 +69,7 @@ journey
 
 - `status` : ligne de note par site (lettre, points, couverture, version, âge du calcul, tendance, « dont N groupes dérogés », cause du plafond (libellés exacts du plan), raison de chaque catégorie non évaluée, nombre de critiques ouverts sous couverture 50, « injoignable » quand l'incident `content` est ouvert) suivie de la phrase de cadrage ; la même phrase dans l'aide de la commande.
 - `site list` : une colonne en dernier, `lettre points/couverture` (par exemple `B 100/85`), `- -/40` sous couverture 50, `n/d` seulement sans ligne `score_current`, tabulée comme les autres, sans phrase ; le runtime n'est plus la dernière colonne.
-- Lecture de `score_current` et de `score_history` (tendance), jamais de recalcul, sans échec ni création de base si elle est absente ou antérieure à `SCHEMA_SCORE`.
+- Lecture de `score_current` et de `score_history` (tendance), jamais de recalcul, sans échec ni création de base si elle est absente ou antérieure à `SCHEMA_SCORE` ; toute erreur de lecture de la note (table absente malgré `user_version` ≥ 24) est journalisée par `log::error!` et affichée `n/d` (CLI) ou `score: null` (API), jamais propagée.
 
 ### `2)` API
 
@@ -82,8 +82,8 @@ journey
 > `docs/api-console.md`, `README.md`, `CHANGELOG.md` et les docs qui citent les colonnes de `site list`.
 
 - Jour UTC, tendance, champ additif, paragraphe « Base de données » (base ancienne : `score` nul, 200), mention que la sortie console n'est pas destinée à un client.
-- README (ligne 24, `vigie status` : ligne de note, couverture, version, tendance, raison ; ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (corriger `$4` en `$5` et « quatrième colonne » en « cinquième » : le runtime est déjà la cinquième ; l'ajout d'une dernière colonne ne change aucun rang), `hebergement.md` (retour arrière) ; `inventaire.md:74` ne cite pas l'ordre des colonnes : rien à changer ; entrée de changelog en anglais.
-- `docs/score.md` : exemples de sortie de `status` et de `site list`.
+- README (ligne 23 `tick` : « calcule la note » ; lignes 9-13 : lien vers `docs/score.md` ; ligne 24, `vigie status` : ligne de note, couverture, version, tendance, raison ; ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (remplacer le test de colonne par `$0 !~ /\tphp(\t|$)/`, indépendant du nombre de colonnes du binaire déjà en place, et « quatrième colonne » par une formulation sans rang ; l'ajout d'une dernière colonne ne change aucun rang), `hebergement.md` (retour arrière) ; `inventaire.md:74` ne cite pas l'ordre des colonnes : rien à changer ; entrée de changelog en anglais.
+- `hebergement.md` : ligne « migration `0024.sql`, issue #66 : non déployée » comme pour 0022 et 0023 ; en-tête de module de `src/tick.rs` : étape de calcul de la note ; `docs/score.md` : exemples de sortie de `status` et de `site list`.
 - Exemples en `site-a`, `site-b` et IP RFC 5737.
 
 ### `4)` Console

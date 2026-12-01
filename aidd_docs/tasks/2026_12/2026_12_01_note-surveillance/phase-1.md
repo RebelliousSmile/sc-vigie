@@ -68,7 +68,7 @@ journey
 > Valeurs du plan dans `decisions.md`, formule dans `docs/score.md`.
 
 - Figer poids, barème, seuils, lettres, plafonds, rétention (400 jours) et version 1.
-- Écrire dans `docs/score.md` : jour UTC, tendance entre les points courants et le point `day` de J − 30 de même version, couverture = somme des poids évalués, points = observation de problèmes (à lire avec la couverture), plafond B sans agent ni inventaire (couverture 85, 75 ou 60), double effet de `inventaire-perime-*` et du rapprochement en échec, racine introuvable plafonnée à D, site injoignable (note inchangée un jour, « injoignable » dans `status`), tous les sites WordPress à B au plus tant que Wordfence est refusé, coût des informations dérogées, agent muet, seuil max(24 h, `agent_silence`), retour arrière (une base 0024 est refusée par l'ancien binaire), retrait d'un contrôle, `site remove` sans clé, phrase de cadrage et libellés exacts des causes de plafond (constantes du plan, testées), raison de chaque catégorie non évaluée et sa table de précédence (celle du plan), cause du plafond affichée avec les points, `site remove` : l'historique de note est conservé pour un site sans clé alors que les rapports, logs et inventaires partent déjà (exception volontaire), état vide ignoré par le point `day` (« ni points ni lettre » est plus bas que F pour la lettre seulement).
+- Écrire dans `docs/score.md` : jour UTC, tendance entre les points courants et le point `day` de J − 30 de même version, couverture = somme des poids évalués, points = observation de problèmes (à lire avec la couverture), plafond B sans agent ni inventaire (couverture 85, 75 ou 60), double effet de `inventaire-perime-*` et du rapprochement en échec, racine introuvable plafonnée à D, site injoignable (note inchangée un jour, « injoignable » dans `status`), tous les sites WordPress à B au plus tant que Wordfence est refusé, coût des informations dérogées, agent muet, seuil max(24 h, `agent_silence`), retour arrière (une base 0024 est refusée par l'ancien binaire), retrait d'un contrôle, `site remove` sans clé, phrase de cadrage et libellés exacts des causes de plafond (constantes du plan, testées), raison de chaque catégorie non évaluée et sa table de précédence (celle du plan), cause du plafond affichée avec les points, accès de `tick` au jeton Wordfence (jusqu'ici lu par `vulns sync` seul, même utilisateur `vigie`), `site remove` : l'historique de note est conservé pour un site sans clé alors que les rapports, logs et inventaires partent déjà (exception volontaire), état vide ignoré par le point `day` (« ni points ni lettre » est plus bas que F pour la lettre seulement).
 
 ### `2)` Module `site_score`
 
@@ -85,7 +85,7 @@ journey
 - Golden (valeurs du plan), permutation, perte d'évaluation, plafond `agent:integrity` distingué de `agent:root` et `agent:must-contain`.
 - Ordre de la lettre : « ni points ni lettre » est plus bas que F.
 - Table des codes de raison : un test par code, dont le rendu « composants non évalués : source wordfence refusée ».
-- Grille : 32 états d'évaluation × une catégorie × 0, 1, 2 et 5 constats par gravité × un pas d'ajout (et, pour chaque état, la perte d'une évaluation), complétée par un tirage à graine fixe d'au moins 100 000 états.
+- Grille : 32 états d'évaluation × une catégorie × 0, 1, 2 et 5 constats par gravité × un pas d'ajout (et, pour chaque état, la perte d'une évaluation), complétée par un tirage à graine fixe (xorshift local au test, aucune crate de hasard) d'au moins 100 000 états.
 
 ## Test acceptance criteria
 
