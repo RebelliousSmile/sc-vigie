@@ -15,6 +15,8 @@ status: todo
 ├── src/
 │   ├── main.rs           ✏️ status, site list
 │   └── api.rs            ✏️ SiteView, OverviewSite : champ additif score
+├── tests/api_read.rs     ✏️ champ score dans les réponses de lecture
+├── app/src/              ✏️ test de désérialisation d'une réponse avec score (`app/src/stores/stores.spec.ts`)
 ├── docs/api-console.md   ✏️ champs, jour UTC, sortie non destinée à un client
 ├── README.md             ✏️ tableau des commandes, colonne de site list
 └── CHANGELOG.md          ✏️ entrée en anglais sous [Unreleased]
@@ -49,7 +51,7 @@ journey
 
 ## Tasks to do
 
-### 1) CLI
+### `1)` CLI
 
 > `vigie status` et `vigie site list`.
 
@@ -57,20 +59,20 @@ journey
 - `site list` : une colonne en dernier (lettre et points), tabulée comme les autres, sans phrase.
 - Lecture de `score_current` seule, jamais de recalcul, sans échec sur une base antérieure à `SCHEMA_SCORE`.
 
-### 2) API
+### `2)` API
 
 > Champs additifs de `SiteView` et `OverviewSite`.
 
 - `score` optionnel : points, lettre ou nul, couverture, catégories, version, tendance, instant du calcul. Aucun champ existant modifié.
 
-### 3) Documentation
+### `3)` Documentation
 
 > `docs/api-console.md`, `README.md`, `CHANGELOG.md`.
 
-- Jour UTC, tendance, champ additif, mention que la sortie console n'est pas destinée à un client ; colonne de `site list` au README ; entrée de changelog en anglais.
+- Jour UTC, tendance, champ additif, mention que la sortie console n'est pas destinée à un client ; colonne de `site list` au README, dont la phrase de la ligne 25 qui dit que le runtime est la dernière colonne ; entrée de changelog en anglais.
 - Exemples en `site-a`, `site-b` et IP RFC 5737.
 
-### 4) Console
+### `4)` Console
 
 > Test de désérialisation.
 

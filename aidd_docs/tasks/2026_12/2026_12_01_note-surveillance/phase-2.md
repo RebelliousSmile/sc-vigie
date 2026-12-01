@@ -12,6 +12,7 @@ status: todo
 
 ```txt
 .
+├── tests/                   ✏️ test de schéma de `store.rs`, tests de `tick` et de `score/inputs.rs`
 ├── migrations/0024.sql      ✅ score_current, score_history, index partiel
 └── src/
     ├── store.rs             ✏️ MIGRATIONS (include_str 0024), SCHEMA_SCORE, lectures, écriture, purge, remove_key, test de schéma
@@ -63,29 +64,30 @@ journey
 
 ## Tasks to do
 
-### 1) Migration
+### `1)` Migration
 
 > `migrations/0024.sql`, déclarée dans `store.rs`.
 
 - `score_current` (site clé primaire, instant, points, lettre, couverture, version, une colonne par catégorie, groupes dérogés ; entiers ou texte court, nullables) ; `score_history` (site, instant, jour UTC, `kind`, mêmes mesures) avec index unique **partiel** `(site, jour) WHERE kind = 'day'`. Aucune donnée libre, aucun `detail`.
 - `include_str!("../migrations/0024.sql")` dans `MIGRATIONS` avec son commentaire de version, `SCHEMA_SCORE = version_of(...)`, et mise à jour des listes de tables et d'index du test de schéma.
 
-### 2) Lectures et écritures
+### `2)` Lectures et écritures
 
 > `store.rs` et `score/inputs.rs`.
 
 - Constats ouverts d'un site, acquittés et en sourdine compris, filtrés par `Control::from_name`.
 - État évalué par catégorie : `check_runs` (résultat, âge, intervalle) pour les contrôles externes ; `Agent::last_valid_at` et surveillance de `agent:integrity` pour l'agent ; `last_inventory`, péremption, état de rapprochement et constats `vulns-sync` ouverts pour les composants.
-- Groupes dérogés avec `Waiver::applies` = `Ok`.
+- Groupes dérogés : relecture de `vuln_match_items` et `vuln_waivers` avec `Waiver::applies` = `Ok`, comme l'API des failles, par site.
+- Contrôle externe : `CheckKind::interval(site)` ; `result` vide ou `last_valid_at` à `None` = non évalué ; `vulns-sync` : incidents de `_veilleur` des sources qui servent le site.
 - Écriture de la ligne courante et des points `day` et `letter` selon le plan ; `purge_score_history(now)` sur le modèle de `purge_logs`.
 
-### 3) `tick`
+### `3)` `tick`
 
 > Après `close_unwatched` et `vulns_freshness`, avant `notify`.
 
-- Calcul pour chaque site configuré, sans budget propre ; purge des sites absents de la configuration avec les autres purges.
+- Calcul pour chaque site configuré, sans budget propre ; suppression de la ligne `score_current` des sites absents de la configuration ; l'historique n'est supprimé que par `site remove` et par âge.
 
-### 4) `remove_key`
+### `4)` `remove_key`
 
 > Suppression de l'historique.
 
