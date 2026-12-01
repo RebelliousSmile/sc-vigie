@@ -13,16 +13,16 @@ status: todo
 ```txt
 .
 ├── src/
-│   ├── main.rs           ✏️ status, site list, message de site remove
+│   ├── main.rs           ✏️ status, site list
 │   └── api.rs            ✏️ SiteDetail, OverviewSite : champ additif `score`, en dernier
 ├── tests/
 │   ├── api_read.rs       ✏️ champ score dans les réponses, et base antérieure à `SCHEMA_SCORE` (`score: null`, 200)
-│   └── cli.rs            ✏️ ligne ~57 (`SCHEMA_ERRORS` devient `SCHEMA_SCORE`, commentaire « dernière migration »), `site list` : assertions de fin de ligne (lignes ~344-345 `"\t-"`, ~353 `"\tphp"`, ~632 `"\tstatic"`) ; tests de `status` et de `--help`
+│   └── cli.rs            ✏️ `site list` : assertions de fin de ligne (lignes ~344-345 `"\t-"`, ~353 `"\tphp"`, ~632 `"\tstatic"`) ; tests de `status` et de `--help`
 ├── app/src-tauri/tests/contract.rs   ✏️ `Client::overview()` et `Client::site()` réussissent avec `score`
 ├── docs/
 │   ├── api-console.md    ✏️ champs, jour UTC, paragraphe « Base de données », sortie non destinée à un client
 │   ├── audit-chemin-critique.md  ✏️ colonnes de `site list` citées par rang (l. 117-122)
-│   ├── inventaire.md, hebergement.md  ✏️ `hebergement.md` : ligne de retour arrière (une base 0024 est refusée par l'ancien binaire) ; `protocole-agent.md:393` et `hebergement.md:177` citent `site list` sans colonne : rien à changer
+│   ├── hebergement.md    ✏️ ligne de retour arrière (une base 0024 est refusée par l'ancien binaire) ; `protocole-agent.md:393` et `hebergement.md:177` citent `site list` sans colonne : rien à changer
 │   └── score.md          ✏️ (créé en phase 1)
 ├── README.md             ✏️ tableau des commandes, colonne de `site list` (l. 25)
 └── CHANGELOG.md          ✏️ entrée en anglais sous [Unreleased]
@@ -94,7 +94,7 @@ journey
 
 | Task | Acceptance criteria |
 | ---- | ------------------- |
-| 1 | `tests/cli.rs` suit `SCHEMA_SCORE` ; la phrase de cadrage et les libellés de plafond du plan sont asserts à l'identique ; sortie testée sur un site sain, un site sous le seuil de couverture et un site plafonné ; les trois assertions de `site list` de `tests/cli.rs` sont adaptées ; la phrase de cadrage figure dans `status` et dans l'aide |
+| 1 | La phrase de cadrage et les libellés de plafond du plan sont asserts à l'identique ; sortie testée sur un site sain, un site sous le seuil de couverture et un site plafonné ; les trois assertions de `site list` de `tests/cli.rs` sont adaptées ; la phrase de cadrage figure dans `status` et dans l'aide |
 | 2 | Les schémas existants passent sans changement ; `score` est nul pour un site jamais évalué |
 | 3 | Les exemples n'utilisent que `site-a`, `site-b` et des IP RFC 5737 ; l'entrée du changelog est en anglais |
 | 4 | `contract.rs` passe sur une base contenant `score_current` |

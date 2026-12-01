@@ -14,7 +14,7 @@ status: todo
 .
 ├── docs/
 │   ├── score.md          ✅ formule, table de rattachement, plafonds, barème, lettres, couverture, rétention, phrase de cadrage, jour UTC
-│   └── decisions.md      ✏️ une ligne par valeur figée (poids, barème, seuils, plafonds, rétention, version 1)
+│   └── decisions.md      ✏️ une ligne datée (2026-12-01) par valeur figée, au format du registre (poids, barème, seuils, plafonds, rétention, version 1)
 └── src/
     ├── lib.rs                ✏️ pub mod site_score
     └── site_score/mod.rs     ✅ module pur : Category, category_of, Input, SiteScore, compute
@@ -48,7 +48,8 @@ journey
     Constat critique + contrôle en erreur => plafond conservé: 5: cargo test
   section Edge case - couverture
     Site sain sans agent => 100 points, lettre B, couverture 85: 5: cargo test
-    Couverture 40 => ni points ni lettre: 5: cargo test
+    Couverture 40 (transport et intégrité évalués seuls, 25 + 15) => ni points ni lettre: 5: cargo test
+    Critique, dérive d'empreinte et avertissement ouverts ensemble => cause du plafond le plus bas affichée, masque complet conservé: 5: cargo test
     Aucune catégorie évaluée => ni points ni lettre: 5: cargo test
     Perte d'évaluation de transport (9 informations, 1 information en composants, intégrité et en-têtes) => 91 points, lettre A puis B: 5: cargo test
     Racine introuvable (agent:root critique) sur un site sain => D, cause indiquée: 5: cargo test
@@ -72,7 +73,7 @@ journey
 > Pur : ni horloge, ni base, ni flottant.
 
 - `Category` (cinq) et `category_of(Control) -> Option<Category>`, `match` exhaustif ; `None` pour les sept contrôles hors note.
-- Entrée : constats ouverts (`Control`, clé, gravité), par catégorie `evaluated: bool`, et `waived_groups: u32`. Sortie : `SiteScore { points: Option<u8>, letter: Option<Letter>, coverage: u8, categories, caps, waived_groups, version }`. Calculs en `u32`, conversion en `u8` à la fin.
+- Entrée : constats ouverts (`Control`, clé, gravité), par catégorie `evaluated: bool` et sa `reason: Option<Reason>` (code court, reprise telle quelle dans `SiteScore.categories`), et `waived_groups: u32`. Sortie : `SiteScore { points: Option<u8>, letter: Option<Letter>, coverage: u8, categories, caps, waived_groups, version }`. Calculs en `u32`, conversion en `u8` à la fin.
 - Points = Σ(poids × note) ÷ 100 sur les cinq catégories, plafonds de gravité ensuite ; couverture < 100 → lettre ≤ B ; couverture < 50 → `points` et `letter` vides.
 
 ### `3)` Tests

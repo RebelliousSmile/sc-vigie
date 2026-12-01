@@ -12,12 +12,13 @@ status: todo
 
 ```txt
 .
+├── tests/cli.rs             ✏️ ligne ~57 : `SCHEMA_ERRORS` devient `SCHEMA_SCORE`, commentaire « dernière migration » (la suite reste verte dès la migration)
 ├── migrations/0024.sql      ✅ score_current, score_history, index partiel, check_runs.last_ok
 ├── tests/score_tick.rs      ✅ tests de passage via `tick::run_with` (modèle : `tests/external_checks.rs`)
 └── src/
     ├── site_score/mod.rs         ✏️ `pub mod inputs;`
     ├── site_score/inputs.rs      ✅ assemblage des entrées depuis le Store
-    ├── store.rs             ✏️ MIGRATIONS (include_str 0024), SCHEMA_SCORE, `record_result` écrit `last_ok`, lectures, écriture, purge, remove_key, test de migration et de schéma
+    ├── store.rs             ✏️ MIGRATIONS (include_str 0024), SCHEMA_SCORE, `record_result_in` écrit `last_ok`, lectures, écriture, purge, remove_key, test de migration et de schéma
     ├── vulns/matching/report.rs  ✏️ `waived_groups` publique
     ├── main.rs              ✏️ message de `site remove`
     └── tick.rs              ✏️ calcul et écriture après vulns_freshness, purge avec les autres
@@ -54,7 +55,9 @@ journey
     Agent sans référence d'empreintes => intégrité non évaluée: 5: cargo test
     Une erreur transitoire d'un contrôle externe => évaluation conservée grâce à last_ok: 5: cargo test
     Contrôle externe sans succès depuis plus de max(24 h, 2 intervalles) => non évalué: 5: cargo test
-    Premier tick après migration (last_ok rempli) et site ajouté => pas de point letter parasite: 5: cargo test
+    Premier tick après migration (last_ok rempli) => aucun point letter parasite: 5: cargo test
+    Site ajouté => un point letter initial, puis aucun tant que la lettre ne change pas: 5: cargo test
+    Changement de version de formule dans la journée => le point day de la nouvelle version remplace l'ancien (ON CONFLICT répétant WHERE kind = 'day'): 5: cargo test
     last_ok conservé après une erreur, écrasé par un succès, intact après record_run: 5: cargo test
     Inventaire absent, périmé ou non rapproché => composants non évalués: 5: cargo test
     Source attendue non déclarée ou jamais chargée (dont source du CMS) => composants non évalués: 5: cargo test
@@ -82,7 +85,7 @@ journey
 
 > `migrations/0024.sql`, déclarée dans `store.rs`.
 
-- `score_current` (site clé primaire, instant, points, lettre, couverture, version, note de chaque catégorie (NULL = aucune donnée) et drapeau `évaluée` et sa raison en code court, plafonds actifs en masque de bits (critique, intégrité, avertissement, couverture), effectifs par gravité, groupes dérogés ; entiers ou texte court, nullables) ; `score_history` (site, instant, jour UTC, `kind`, mêmes mesures) avec index unique **partiel** `(site, jour) WHERE kind = 'day'`. Aucune donnée libre, aucun `detail`. La tendance se lit dans `score_history`, avec la même garde de schéma.
+- `score_current` (site clé primaire, instant, points, lettre, couverture, version, note de chaque catégorie (NULL = aucune donnée) et drapeau `évaluée` et sa raison en code court, plafonds actifs en masque de bits (critique, intégrité, avertissement, couverture), effectifs par gravité, groupes dérogés ; entiers ou texte court, nullables) ; `score_history` (site, instant, jour UTC, `kind`, mêmes mesures) avec index unique **partiel** `(site, jour) WHERE kind = 'day'` (tout `ON CONFLICT` répète `WHERE kind = 'day'`). Aucune donnée libre, aucun `detail`. La tendance se lit dans `score_history`, avec la même garde de schéma.
 - `ALTER TABLE check_runs ADD COLUMN last_ok INTEGER` puis `UPDATE check_runs SET last_ok = last_run WHERE result IN ('ok','finding')` ; `record_result_in` l'écrit à l'insertion par `CASE WHEN ?4 <> 'error' THEN ?3 END` (paramètres positionnels de l'`INSERT` existant) et dans la clause de conflit par `CASE WHEN excluded.result <> 'error' THEN excluded.last_run ELSE check_runs.last_ok END`, `record_run` la laisse intacte, `CheckRun` et son `SELECT` l'exposent, et le test de colonnes de `check_runs` est mis à jour.
 - `include_str!("../migrations/0024.sql")` dans `MIGRATIONS` avec son commentaire de version, `SCHEMA_SCORE = version_of(...)`. Mettre à jour le test de migration (`store.rs` ~4155) : garder `SCHEMA_SNOOZE + 1 == SCHEMA_ERRORS`, ajouter `SCHEMA_ERRORS + 1 == SCHEMA_SCORE` et **remplacer** `assert_eq!(SCHEMA_ERRORS, MIGRATIONS.len())` (ligne ~4155, qui échouerait) par `SCHEMA_SCORE == MIGRATIONS.len()`, et lister dans les attentes de schéma (~3665) les tables `score_current` et `score_history`, l'index partiel et la colonne `check_runs.last_ok`.
 
