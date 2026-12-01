@@ -13,6 +13,7 @@ status: todo
 ```txt
 .
 ├── tests/cli.rs             ✏️ ligne ~57 : `SCHEMA_ERRORS` devient `SCHEMA_SCORE`, commentaire « dernière migration » (la suite reste verte dès la migration)
+├── src/vulns/sync/registry.rs ✏️ `Registered::ready`
 ├── migrations/0024.sql      ✅ score_current, score_history, index partiel, check_runs.last_ok
 ├── tests/score_tick.rs      ✅ tests de passage via `tick::run_with` (modèle : `tests/external_checks.rs`)
 └── src/
@@ -76,6 +77,7 @@ journey
   section Edge case - suppression et schéma
     vigie site remove avec clés => historique et ligne courante supprimés, un autre site garde les siens: 5: cargo test
     vigie site remove d'un site sans clé => commande refusée, historique conservé: 5: cargo test
+    Lecture de overview et sites/id sur une base à 23 => 200, last_ok non lu: 5: cargo test
     Chaque code de raison, dont source-refusée avec Wordfence refusée, source-non-déclarée et source-non-chargée: 5: cargo test
     Site absent de la configuration => sa ligne score_current disparaît, son historique reste jusqu'à l'âge: 5: cargo test
     Base antérieure à SCHEMA_SCORE => status et site list n'échouent pas: 5: cargo test
@@ -88,8 +90,8 @@ journey
 > `migrations/0024.sql`, déclarée dans `store.rs`.
 
 - `score_current` (site clé primaire, instant, points, lettre, couverture, version, note de chaque catégorie (NULL = aucune donnée) et drapeau `évaluée` et sa raison en code court, plafonds actifs en masque de bits (critique, intégrité, avertissement, couverture), effectifs par gravité, groupes dérogés ; entiers ou texte court, nullables) ; `score_history` (site, instant, jour UTC, `kind`, mêmes mesures) avec index unique **partiel** `(site, jour) WHERE kind = 'day'` (tout `ON CONFLICT` répète `WHERE kind = 'day'`). Aucune donnée libre, aucun `detail`. La tendance se lit dans `score_history`, avec la même garde de schéma.
-- `ALTER TABLE check_runs ADD COLUMN last_ok INTEGER` puis `UPDATE check_runs SET last_ok = last_run WHERE result IN ('ok','finding')` ; `record_result_in` l'écrit à l'insertion par `CASE WHEN ?4 <> 'error' THEN ?3 END` (paramètres positionnels de l'`INSERT` existant) et dans la clause de conflit par `CASE WHEN excluded.result <> 'error' THEN excluded.last_run ELSE check_runs.last_ok END`, `record_run` la laisse intacte, `CheckRun` et son `SELECT` l'exposent, et le test de colonnes de `check_runs` est mis à jour.
-- `include_str!("../migrations/0024.sql")` dans `MIGRATIONS` avec son commentaire de version, `SCHEMA_SCORE = version_of(...)`. Mettre à jour le test de migration (`store.rs` ~4155) : garder `SCHEMA_SNOOZE + 1 == SCHEMA_ERRORS`, ajouter `SCHEMA_ERRORS + 1 == SCHEMA_SCORE` et **remplacer** `assert_eq!(SCHEMA_ERRORS, MIGRATIONS.len())` (ligne ~4155, qui échouerait) par `SCHEMA_SCORE == MIGRATIONS.len()`, et lister dans les attentes de schéma (~3665, triées par type puis nom ; `MIGRATIONS` est privé : les tests d'intégration appliquent les fichiers 0001 à 0023 puis `user_version`, comme `tests/vulns_store.rs:296`) les tables `score_current` et `score_history`, l'index partiel et la colonne `check_runs.last_ok`.
+- `ALTER TABLE check_runs ADD COLUMN last_ok INTEGER` puis `UPDATE check_runs SET last_ok = last_run WHERE result IN ('ok','finding')` ; `record_result_in` l'écrit à l'insertion par `CASE WHEN ?4 <> 'error' THEN ?3 END` (paramètres positionnels de l'`INSERT` existant) et dans la clause de conflit par `CASE WHEN excluded.result <> 'error' THEN excluded.last_run ELSE check_runs.last_ok END`, `record_run` la laisse intacte ; `check_results()` et `CheckRun` restent inchangés (un lecteur sur une base non migrée ne doit pas échouer) : une fonction dédiée `last_ok_by_check`, gardée par `SCHEMA_SCORE`, lit `last_ok` ; le test de colonnes de `check_runs` est mis à jour.
+- `include_str!("../migrations/0024.sql")` dans `MIGRATIONS` avec son commentaire de version, `SCHEMA_SCORE = version_of(...)`. Mettre à jour le test de migration (`store.rs` ~4155) : garder `SCHEMA_SNOOZE + 1 == SCHEMA_ERRORS`, ajouter `SCHEMA_ERRORS + 1 == SCHEMA_SCORE` et **remplacer** `assert_eq!(SCHEMA_ERRORS, MIGRATIONS.len())` (ligne ~4155, qui échouerait) par `SCHEMA_SCORE == MIGRATIONS.len()`, et lister dans les attentes de schéma (~3665, triées par type puis nom : `score_current` et `score_history` entre `reports` et `site_inventory`, l'index du point `day` entre `log_verdicts_score` et `site_inventory_components_base` ; `MIGRATIONS` est privé : les tests d'intégration appliquent les fichiers 0001 à 0023 puis `user_version`, selon le même procédé que `tests/vulns_store.rs:296`) les tables `score_current` et `score_history`, l'index partiel et la colonne `check_runs.last_ok`.
 
 ### `2)` Lectures et écritures
 
