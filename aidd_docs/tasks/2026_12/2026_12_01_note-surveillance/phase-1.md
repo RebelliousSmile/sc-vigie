@@ -18,6 +18,7 @@ status: todo
 └── src/
     ├── lib.rs                ✏️ pub mod site_score
     └── site_score/mod.rs     ✅ module pur : Category, category_of, Input, SiteScore, compute
+└── tests/site_score.rs       ✅ golden, permutation, perte d'évaluation, grille et tirage (xorshift local), codes de raison
 ```
 
 ## User Journey

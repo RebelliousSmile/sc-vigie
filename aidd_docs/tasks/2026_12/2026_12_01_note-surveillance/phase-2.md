@@ -15,6 +15,8 @@ status: todo
 ├── tests/cli.rs             ✏️ ligne ~57 : `SCHEMA_ERRORS` devient `SCHEMA_SCORE`, commentaire « dernière migration » (la suite reste verte dès la migration)
 ├── src/vulns/sync/registry.rs ✏️ `Registered::ready`
 ├── migrations/0024.sql      ✅ score_current, score_history, index partiel, check_runs.last_ok
+├── tests/support/schema23.rs ✅ helper commun : `include_str!` des migrations 0001 à 0023 puis `user_version = 23`, pour l'API, l'ingestion, le premier `tick` et `status`/`site list`
+├── tests/api_read.rs        ✏️ garde de non-régression sur base à 23
 ├── tests/score_tick.rs      ✅ tests de passage via `tick::run_with` (modèle : `tests/external_checks.rs`)
 └── src/
     ├── site_score/mod.rs         ✏️ `pub mod inputs;`
@@ -22,7 +24,7 @@ status: todo
     ├── store.rs             ✏️ MIGRATIONS (include_str 0024), SCHEMA_SCORE, `record_result_in` écrit `last_ok`, lectures, écriture, purge, remove_key, test de migration et de schéma
     ├── vulns/matching/report.rs  ✏️ `waived_groups` publique
     ├── main.rs              ✏️ message de `site remove`
-    └── tick.rs              ✏️ calcul et écriture après vulns_freshness, purge avec les autres
+    └── tick.rs              ✏️ calcul et écriture après vulns_freshness, purge avec les autres, en-tête de module (étape de calcul de la note)
 ```
 
 ## User Journey
@@ -69,6 +71,7 @@ journey
     rapprochement en échec (error_count > 0) => constat rapprochement-echec compté: 5: cargo test
     Incident acquitté ou en sourdine => compté: 5: cargo test
     Groupe dérogé => compté en information, N groupes dérogés affichés: 5: cargo test
+    Échéance de la boucle de notes dépassée (send_reserve au moins égal à send_budget) => premier site noté, les autres gardent leur ligne, e-mails envoyés: 5: cargo test
     Lecture ou écriture du score en échec (table score_current ou score_history supprimée) => l'e-mail part quand même, mêmes notifications qu'avant: 5: cargo test
   section Edge case - historique
     Premier calcul non vide => un point letter, premier calcul vide => aucun point: 5: cargo test
@@ -77,11 +80,11 @@ journey
   section Edge case - suppression et schéma
     vigie site remove avec clés => historique et ligne courante supprimés, un autre site garde les siens: 5: cargo test
     vigie site remove d'un site sans clé => commande refusée, historique conservé: 5: cargo test
-    Garde de non-régression : overview et sites/id sur une base à 23 => 200, last_ok non lu: 5: cargo test
+    Garde de non-régression, overview et sites/id sur une base à 23 => 200, last_ok non lu: 5: cargo test
     Ingestion d'un rapport d'agent sur une base à 23 => accepté, last_ok non écrit: 5: cargo test
     Chaque code de raison, dont source-refusée avec Wordfence refusée, source-non-déclarée et source-non-chargée: 5: cargo test
     Site absent de la configuration => sa ligne score_current disparaît, son historique reste jusqu'à l'âge: 5: cargo test
-    Garde de non-régression : base antérieure à SCHEMA_SCORE => status et site list n'échouent pas (testés en phase 3): 5: cargo test
+    Garde de non-régression, base antérieure à SCHEMA_SCORE => status et site list n'échouent pas (testés en phase 3): 5: cargo test
 ```
 
 ## Tasks to do
@@ -91,6 +94,7 @@ journey
 > `migrations/0024.sql`, déclarée dans `store.rs`.
 
 - `score_current` (site clé primaire, instant, points, lettre, couverture, version, note de chaque catégorie (NULL = aucune donnée) et drapeau `évaluée` et sa raison en code court, plafonds actifs en masque de bits (critique, intégrité, avertissement, couverture), effectifs par gravité, groupes dérogés ; entiers ou texte court, nullables) ; `score_history` (site, instant, jour UTC, `kind`, mêmes mesures) avec index unique **partiel** `(site, jour) WHERE kind = 'day'` (tout `ON CONFLICT` répète `WHERE kind = 'day'`). Aucune donnée libre, aucun `detail`. La tendance se lit dans `score_history`, avec la même garde de schéma.
+- `record_result_in` (qui reçoit une `&Connection`, parfois une transaction) a deux `INSERT`, choisis par `PRAGMA user_version` lu sur la connexion via une fonction libre `schema_version_of(&Connection)` ; `record_run` ne change pas, son `INSERT` ne cite pas `last_ok`.
 - `ALTER TABLE check_runs ADD COLUMN last_ok INTEGER` puis `UPDATE check_runs SET last_ok = last_run WHERE result IN ('ok','finding')` ; `record_result_in` l'écrit à l'insertion par `CASE WHEN ?4 <> 'error' THEN ?3 END` (paramètres positionnels de l'`INSERT` existant) et dans la clause de conflit par `CASE WHEN excluded.result <> 'error' THEN excluded.last_run ELSE check_runs.last_ok END`, `record_run` la laisse intacte ; `check_results()` et `CheckRun` restent inchangés (un lecteur sur une base non migrée ne doit pas échouer) : une fonction dédiée `last_ok_by_check`, gardée par `SCHEMA_SCORE`, lit `last_ok` ; le test de colonnes de `check_runs` est mis à jour.
 - `include_str!("../migrations/0024.sql")` dans `MIGRATIONS` avec son commentaire de version, `SCHEMA_SCORE = version_of(...)`. Mettre à jour le test de migration (`store.rs` ~4155) : garder `SCHEMA_SNOOZE + 1 == SCHEMA_ERRORS`, ajouter `SCHEMA_ERRORS + 1 == SCHEMA_SCORE` et **remplacer** `assert_eq!(SCHEMA_ERRORS, MIGRATIONS.len())` (ligne ~4155, qui échouerait) par `SCHEMA_SCORE == MIGRATIONS.len()`, et lister dans les attentes de schéma (~3665, triées par type puis nom : `score_current` et `score_history` entre `reports` et `site_inventory`, l'index du point `day` entre `log_verdicts_score` et `site_inventory_components_base` ; `MIGRATIONS` est privé : les tests d'intégration appliquent les fichiers 0001 à 0023 puis `user_version`, les tests unitaires de `store.rs` appliquent `MIGRATIONS[..23]` puis `user_version = 23` ; pour l'API, `tests/api_read.rs` rejoue les fichiers `migrations/0001..0023.sql` lus depuis `CARGO_MANIFEST_DIR`) les tables `score_current` et `score_history`, l'index partiel et la colonne `check_runs.last_ok`.
 
@@ -99,7 +103,7 @@ journey
 > `store.rs`, `site_score/inputs.rs`, `matching/report.rs`.
 
 - Constats ouverts d'un site, acquittés et en sourdine compris, filtrés par `Control::from_name`, plus un constat `vulns` en avertissement (clé `rapprochement-echec`) quand `error_count` de `vuln_match_state` dépasse 0.
-- État évalué par catégorie : `last_ok` par `last_ok_by_check` (gardée par `SCHEMA_SCORE` ; `check_results()` n'est lue que pour `last_run` et `result`) et `CheckKind::interval(site)` pour les contrôles externes ; `Agent::last_valid_at` (seuil max(24 h, `site.agent_silence`)) et surveillance de `agent:integrity` pour l'agent ; pour les composants : dernier inventaire non périmé, `vuln_match_state` (`inventory_id`, `active_run`, `match_epoch` = `epoch::match_epoch(conn, &epoch::declared_vulns(config))`, `error_count` = 0), les sources attendues (`sources_for` pour le CMS et les écosystèmes du dernier inventaire) contre `registry::declared(config)`, `vuln_sources.active_generation` > 0 de chacune, et constats `vulns-sync` ouverts de `_veilleur` pour ces sources, `kev` et `epss`.
+- État évalué par catégorie : `last_ok` par `last_ok_by_check` (gardée par `SCHEMA_SCORE`) et `CheckKind::interval(site)` pour les contrôles externes ; `Agent::last_valid_at` (seuil max(24 h, `site.agent_silence`)) et surveillance de `agent:integrity` pour l'agent ; pour les composants : dernier inventaire non périmé, `vuln_match_state` (`inventory_id`, `active_run`, `match_epoch` = `epoch::match_epoch(conn, &epoch::declared_vulns(config))`, `error_count` = 0), les sources attendues (`sources_for` pour le CMS et les écosystèmes du dernier inventaire) contre `registry::declared(config)`, `vuln_sources.active_generation` > 0 de chacune, et constats `vulns-sync` ouverts de `_veilleur` pour ces sources, `kev` et `epss`.
 - `sources_for(kind, écosystèmes)` pure, dans `site_score/inputs.rs`, avec un test sur `registry::KNOWN` et `ENRICHMENT` : chaque identifiant est classé. États des sources dans l'ordre du plan : `registry::declared(config)` ; `registry::build_with(config, id)` puis `ready(&SyncContext)` (lu à chaque `tick`, mis en cache pour le passage) ; `vuln_sources.active_generation`. Fonctions de lecture publiques gardées par `SCHEMA_SCORE` : `score_current(site)`, `score_all()`, `score_trend(site, version)`. Sources `agent` et `ci` déclarées : chacune reçue, fraîche et rapprochée.
 - `waived_groups(results, rows, now)` publique dans `matching/report.rs` ; lue seulement si un incident `vulns` est ouvert ou si le site a une dérogation valide.
 - Écriture de la ligne courante et des points `day` et `letter` selon le plan, dans une seule transaction `Immediate` par site ; `pub fn record_score(...)` (écriture publique, nécessaire à `tests/score_tick.rs` et à `app/src-tauri/tests/contract.rs`) et `purge_score_history(now)` sur le modèle de `purge_logs`.
@@ -115,7 +119,7 @@ journey
 
 > Suppression de l'historique.
 
-- Les deux tables du site sont supprimées dans la transaction existante, protégées par `SCHEMA_SCORE` comme `match_tables` ; le retour reste celui des clés ; le message de `main.rs` (« clés et inventaires… ») mentionne l'historique de note ; les tables de note ne sont supprimées que si `removed > 0` ; le message garde le préfixe « clés et inventaires de <site> retirés » (assertion de `tests/cli.rs:657`) et dit que l'historique part ; un site sans clé garde ses notes, test des deux cas.
+- Les deux tables du site sont supprimées dans la transaction existante, protégées par `SCHEMA_SCORE` comme `match_tables` ; le retour reste celui des clés ; les tables de note ne sont supprimées que si `removed > 0` ; le message garde le préfixe « clés et inventaires de <site> retirés » (assertion de `tests/cli.rs:657`) et dit que l'historique part, un site sans clé garde ses notes, test des deux cas.
 
 ## Test acceptance criteria
 
