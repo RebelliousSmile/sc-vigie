@@ -52,15 +52,17 @@ journey
     Agent sans référence d'empreintes => intégrité non évaluée: 5: cargo test
     Une erreur transitoire d'un contrôle externe => évaluation conservée grâce à last_ok: 5: cargo test
     Contrôle externe sans succès depuis plus de max(24 h, 2 intervalles) => non évalué: 5: cargo test
+    Premier tick après migration (last_ok rempli) et site ajouté => pas de point letter parasite: 5: cargo test
+    last_ok conservé après une erreur, écrasé par un succès, intact après record_run: 5: cargo test
     Inventaire absent, périmé ou non rapproché => composants non évalués: 5: cargo test
-    Aucune source de failles déclarée, ou déclarée jamais chargée => composants non évalués: 5: cargo test
+    Source attendue non déclarée ou jamais chargée (dont source du CMS) => composants non évalués: 5: cargo test
     vulns-sync ouvert pour une source qui sert le site => composants non évalués ; pour une autre => évalués: 5: cargo test
   section Edge case - constats
     Incident d'un contrôle devenu non surveillé => absent de la note du même passage: 5: cargo test
     rapprochement en échec (error_count > 0) => constat rapprochement-echec compté: 5: cargo test
     Incident acquitté ou en sourdine => compté: 5: cargo test
     Groupe dérogé => compté en information, N groupes dérogés affichés: 5: cargo test
-    Lecture ou écriture du score en échec => l'e-mail part quand même: 5: cargo test
+    Lecture ou écriture du score en échec (table score_current absente ou base en lecture seule) => l'e-mail part quand même, mêmes notifications qu'avant: 5: cargo test
   section Edge case - historique
     Premier calcul non vide => un point letter ; premier calcul vide => aucun point: 5: cargo test
     Lettre qui change deux fois dans l'heure => score_current exact, point letter écrit au tick suivant l'heure: 5: cargo test
@@ -78,7 +80,7 @@ journey
 > `migrations/0024.sql`, déclarée dans `store.rs`.
 
 - `score_current` (site clé primaire, instant, points, lettre, couverture, version, note de chaque catégorie (NULL = aucune donnée) et drapeau `évaluée`, plafonds actifs en masque de bits (critique, intégrité, avertissement, couverture), effectifs par gravité, groupes dérogés ; entiers ou texte court, nullables) ; `score_history` (site, instant, jour UTC, `kind`, mêmes mesures) avec index unique **partiel** `(site, jour) WHERE kind = 'day'`. Aucune donnée libre, aucun `detail`. La tendance se lit dans `score_history`, avec la même garde de schéma.
-- `ALTER TABLE check_runs ADD COLUMN last_ok INTEGER` ; `record_result` l'écrit quand le résultat n'est pas une erreur.
+- `ALTER TABLE check_runs ADD COLUMN last_ok INTEGER` puis `UPDATE check_runs SET last_ok = last_run WHERE result IN ('ok','finding')` ; `record_result_in` l'écrit par `CASE` à l'insertion et dans la clause de conflit (conservée si le résultat est une erreur), `record_run` la laisse intacte, `CheckRun` et son `SELECT` l'exposent, et le test de colonnes de `check_runs` est mis à jour.
 - `include_str!("../migrations/0024.sql")` dans `MIGRATIONS` avec son commentaire de version, `SCHEMA_SCORE = version_of(...)`. Mettre à jour le test de migration (`assert_eq!(SCHEMA_ERRORS, MIGRATIONS.len())` devient `SCHEMA_SCORE`, la chaîne `SCHEMA_SNOOZE + 1` et les listes de colonnes, de tables et d'index).
 
 ### `2)` Lectures et écritures
@@ -86,8 +88,8 @@ journey
 > `store.rs`, `score/inputs.rs`, `matching/report.rs`.
 
 - Constats ouverts d'un site, acquittés et en sourdine compris, filtrés par `Control::from_name`, plus un constat `vulns` en avertissement (clé `rapprochement-echec`) quand `error_count` de `vuln_match_state` dépasse 0.
-- État évalué par catégorie : `last_ok` de `check_runs` (via `check_results`, pas `check_runs()`) et `CheckKind::interval(site)` pour les contrôles externes ; `Agent::last_valid_at` et surveillance de `agent:integrity` pour l'agent ; pour les composants : dernier inventaire non périmé, `vuln_match_state` (`inventory_id`, `active_run`, `match_epoch` = `epoch::match_epoch`, `error_count` = 0), `sources_for` contre `registry::declared(config)`, `vuln_sources.active_generation` > 0 de chaque source qui sert le site, et constats `vulns-sync` ouverts de `_veilleur` pour ces sources.
-- `sources_for(kind, écosystèmes)` pure, avec un test sur `registry::KNOWN` et `ENRICHMENT`. Sources `agent` et `ci` déclarées : chacune reçue, fraîche et rapprochée.
+- État évalué par catégorie : `last_ok` de `check_runs` (via `check_results`, pas `check_runs()`) et `CheckKind::interval(site)` pour les contrôles externes ; `Agent::last_valid_at` et surveillance de `agent:integrity` pour l'agent ; pour les composants : dernier inventaire non périmé, `vuln_match_state` (`inventory_id`, `active_run`, `match_epoch` = `epoch::match_epoch`, `error_count` = 0), les sources attendues (`sources_for` pour le CMS et les écosystèmes du dernier inventaire) contre `registry::declared(config)`, `vuln_sources.active_generation` > 0 de chacune, et constats `vulns-sync` ouverts de `_veilleur` pour ces sources, `kev` et `epss`.
+- `sources_for(kind, écosystèmes)` pure, avec un test sur `registry::KNOWN` et `ENRICHMENT` : chaque identifiant est classé. Sources `agent` et `ci` déclarées : chacune reçue, fraîche et rapprochée.
 - `waived_groups(results, rows, now)` publique dans `matching/report.rs` ; lue seulement si un incident `vulns` est ouvert ou si le site a une dérogation valide.
 - Écriture de la ligne courante et des points `day` et `letter` selon le plan ; `purge_score_history(now)` sur le modèle de `purge_logs`.
 

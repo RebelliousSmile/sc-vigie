@@ -50,7 +50,8 @@ journey
     Site sain sans agent => 100 points, lettre B, couverture 85: 5: cargo test
     Couverture 40 => ni points ni lettre: 5: cargo test
     Aucune catégorie évaluée => ni points ni lettre: 5: cargo test
-    Perte d'évaluation de transport à 91 points => 91 points, lettre A puis B: 5: cargo test
+    Perte d'évaluation de transport (9 informations, 1 information en composants, intégrité et en-têtes) => 91 points, lettre A puis B: 5: cargo test
+    Racine introuvable (agent:root critique) sur un site sain => D, cause indiquée: 5: cargo test
   section Edge case - propriétés
     Permutation des constats => même note: 5: cargo test
     Un constat de plus ou une perte d'évaluation ne relèvent ni points ni lettre: 5: cargo test
@@ -77,6 +78,7 @@ journey
 
 - Le `match` de `category_of` n'a aucun joker ; un test énumère le classement attendu pour attraper une variante rangée dans la mauvaise catégorie.
 - Golden (valeurs du plan), permutation, perte d'évaluation, plafond `agent:integrity` distingué de `agent:root` et `agent:must-contain`.
+- Ordre de la lettre : « ni points ni lettre » est plus bas que F.
 - Grille : 32 états d'évaluation × une catégorie × 0, 1, 2 et 5 constats par gravité × un pas d'ajout (et, pour chaque état, la perte d'une évaluation), complétée par un tirage à graine fixe d'au moins 100 000 états.
 
 ## Test acceptance criteria

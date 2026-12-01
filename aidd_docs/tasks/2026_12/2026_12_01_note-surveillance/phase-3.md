@@ -17,7 +17,7 @@ status: todo
 │   └── api.rs            ✏️ SiteDetail, OverviewSite : champ additif `score`, en dernier
 ├── tests/
 │   ├── api_read.rs       ✏️ champ score dans les réponses, et base antérieure à `SCHEMA_SCORE` (`score: null`, 200)
-│   └── cli.rs            ✏️ `site list` : assertions de fin de ligne (lignes ~344-345 `"\t-"`, ~353 `"\tphp"`, ~632 `"\tstatic"`) ; tests de `status` et de `--help`
+│   └── cli.rs            ✏️ ligne ~57 (`SCHEMA_ERRORS` devient `SCHEMA_SCORE`, commentaire « dernière migration »), `site list` : assertions de fin de ligne (lignes ~344-345 `"\t-"`, ~353 `"\tphp"`, ~632 `"\tstatic"`) ; tests de `status` et de `--help`
 ├── app/src-tauri/tests/contract.rs   ✏️ `Client::overview()` et `Client::site()` réussissent avec `score`
 ├── docs/
 │   ├── api-console.md    ✏️ champs, jour UTC, paragraphe « Base de données », sortie non destinée à un client
@@ -65,7 +65,7 @@ journey
 > `vigie status` et `vigie site list`.
 
 - `status` : ligne de note par site (lettre, points, couverture, version, tendance, « dont N groupes dérogés », cause du plafond) suivie de la phrase de cadrage ; la même phrase dans l'aide de la commande.
-- `site list` : une colonne en dernier (lettre et points, ou `n/d` quand il n'y a pas de note), tabulée comme les autres, sans phrase ; le runtime n'est plus la dernière colonne.
+- `site list` : une colonne en dernier, `lettre points/couverture` (par exemple `B 100/85`) ou `n/d` quand il n'y a pas de note, tabulée comme les autres, sans phrase ; le runtime n'est plus la dernière colonne.
 - Lecture de `score_current` et de `score_history` (tendance), jamais de recalcul, sans échec ni création de base si elle est absente ou antérieure à `SCHEMA_SCORE`.
 
 ### `2)` API
@@ -92,7 +92,7 @@ journey
 
 | Task | Acceptance criteria |
 | ---- | ------------------- |
-| 1 | Sortie testée sur un site sain, un site sous le seuil de couverture et un site plafonné ; les trois assertions de `site list` de `tests/cli.rs` sont adaptées ; la phrase de cadrage figure dans `status` et dans l'aide |
+| 1 | `tests/cli.rs` suit `SCHEMA_SCORE` ; sortie testée sur un site sain, un site sous le seuil de couverture et un site plafonné ; les trois assertions de `site list` de `tests/cli.rs` sont adaptées ; la phrase de cadrage figure dans `status` et dans l'aide |
 | 2 | Les schémas existants passent sans changement ; `score` est nul pour un site jamais évalué |
 | 3 | Les exemples n'utilisent que `site-a`, `site-b` et des IP RFC 5737 ; l'entrée du changelog est en anglais |
 | 4 | `contract.rs` passe sur une base contenant `score_current` |
