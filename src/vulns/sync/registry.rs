@@ -57,6 +57,17 @@ impl Registered {
             Self::Enrichment(s) => s.meta(),
         }
     }
+
+    /// Refus avant toute requête, tel que `vigie vulns sync` le décide : ne
+    /// fait aucune écriture ni requête réseau (la note de surveillance, #66,
+    /// l'appelle depuis `tick`). Seul Wordfence lit un fichier jeton, une fois
+    /// les conditions relues.
+    pub fn ready(&self, ctx: &super::SyncContext) -> Result<(), super::NotReady> {
+        match self {
+            Self::Vulns(s) => s.ready(ctx),
+            Self::Enrichment(s) => s.ready(ctx),
+        }
+    }
 }
 
 /// Source d'un identifiant de [`KNOWN`], sans sa configuration (Wordfence

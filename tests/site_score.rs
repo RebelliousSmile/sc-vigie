@@ -182,7 +182,11 @@ fn caps_and_labels() {
 
 #[test]
 fn agent_root_and_must_contain_are_critical_but_not_integrity_drift() {
-    for family in [AgentFamily::Root, AgentFamily::MustContain, AgentFamily::CriticalFile] {
+    for family in [
+        AgentFamily::Root,
+        AgentFamily::MustContain,
+        AgentFamily::CriticalFile,
+    ] {
         let mut i = Input::healthy();
         i.findings.push(OpenFinding {
             control: Control::Agent(family),
@@ -363,7 +367,10 @@ fn adding_a_finding_or_losing_an_evaluation_never_raises_the_score() {
                             let mut more = base.to_vec();
                             more.push((category, severity, 1));
                             let after = compute(&input(&more, evaluated));
-                            assert!(not_better(&after, &before), "{mask} {category:?} {severity:?}");
+                            assert!(
+                                not_better(&after, &before),
+                                "{mask} {category:?} {severity:?}"
+                            );
                         }
                         for lost in 0..5 {
                             if evaluated[lost] {

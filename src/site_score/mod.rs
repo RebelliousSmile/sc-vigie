@@ -5,6 +5,7 @@
 #![deny(clippy::float_arithmetic)]
 
 pub mod inputs;
+pub mod storage;
 
 use std::fmt;
 
@@ -172,8 +173,9 @@ impl Letter {
         })
     }
 
-    /// Valeur de rang : A la plus haute, F la plus basse, « vide » à 0.
-    fn rank(self) -> u8 {
+    /// Valeur de rang : A la plus haute, F la plus basse ; « vide » vaut 0
+    /// ([`letter_rank`]).
+    pub fn rank(self) -> u8 {
         match self {
             Self::A => 6,
             Self::B => 5,
@@ -183,6 +185,11 @@ impl Letter {
             Self::F => 1,
         }
     }
+}
+
+/// Rang d'une lettre éventuelle : « vide » (0) est plus bas que F (1).
+pub fn letter_rank(letter: Option<Letter>) -> u8 {
+    letter.map_or(0, Letter::rank)
 }
 
 impl fmt::Display for Letter {
@@ -355,7 +362,12 @@ pub enum Cap {
 impl Cap {
     /// Ordre de liant : le plus bas d'abord, l'avertissement avant la
     /// couverture à égalité de lettre.
-    pub const ORDER: [Self; 4] = [Self::Critical, Self::Integrity, Self::Warning, Self::Coverage];
+    pub const ORDER: [Self; 4] = [
+        Self::Critical,
+        Self::Integrity,
+        Self::Warning,
+        Self::Coverage,
+    ];
 
     pub fn bit(self) -> u8 {
         match self {
@@ -365,6 +377,22 @@ impl Cap {
             Self::Coverage => 8,
         }
     }
+}
+
+/// Plafond liant d'un masque : le plus bas, l'avertissement avant la
+/// couverture à égalité de lettre.
+pub fn binding_cap(caps: u8) -> Option<Cap> {
+    Cap::ORDER.into_iter().find(|cap| caps & cap.bit() != 0)
+}
+
+/// Libellé exact de la cause du plafond liant d'un masque.
+pub fn cap_label(caps: u8, coverage: u8) -> Option<String> {
+    Some(match binding_cap(caps)? {
+        Cap::Critical => LABEL_CAP_CRITICAL.to_owned(),
+        Cap::Integrity => LABEL_CAP_INTEGRITY.to_owned(),
+        Cap::Warning => LABEL_CAP_WARNING.to_owned(),
+        Cap::Coverage => format!("plafond : couverture {coverage}"),
+    })
 }
 
 /// Note d'une catégorie.
@@ -406,7 +434,7 @@ pub struct SiteScore {
 impl SiteScore {
     pub fn rank(&self) -> Rank {
         Rank {
-            letter: self.letter.map_or(0, Letter::rank),
+            letter: letter_rank(self.letter),
             points: self.points.unwrap_or(0),
             coverage: self.coverage,
         }
@@ -418,17 +446,12 @@ impl SiteScore {
 
     /// Cause du plafond liant, le plus bas ; `None` sans plafond actif.
     pub fn binding_cap(&self) -> Option<Cap> {
-        Cap::ORDER.into_iter().find(|cap| self.has_cap(*cap))
+        binding_cap(self.caps)
     }
 
     /// Libellé exact de la cause du plafond liant.
     pub fn cap_label(&self) -> Option<String> {
-        Some(match self.binding_cap()? {
-            Cap::Critical => LABEL_CAP_CRITICAL.to_owned(),
-            Cap::Integrity => LABEL_CAP_INTEGRITY.to_owned(),
-            Cap::Warning => LABEL_CAP_WARNING.to_owned(),
-            Cap::Coverage => format!("plafond : couverture {}", self.coverage),
-        })
+        cap_label(self.caps, self.coverage)
     }
 
     pub fn category(&self, category: Category) -> &CategoryScore {
@@ -511,7 +534,10 @@ pub fn compute(input: &Input) -> SiteScore {
         if coverage < 100 && letter == Letter::A {
             letter = Letter::B;
         }
-        (Some(u8::try_from(points.min(100)).unwrap_or(100)), Some(letter))
+        (
+            Some(u8::try_from(points.min(100)).unwrap_or(100)),
+            Some(letter),
+        )
     };
     SiteScore {
         points,
