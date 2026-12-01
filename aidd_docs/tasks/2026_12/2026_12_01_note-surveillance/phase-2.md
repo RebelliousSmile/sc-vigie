@@ -12,12 +12,12 @@ status: todo
 
 ```txt
 .
-├── tests/                   ✏️ test de schéma de `store.rs`, tests de `tick` et de `score/inputs.rs`
+├── src/score/mod.rs        ✏️ `mod inputs;`
 ├── migrations/0024.sql      ✅ score_current, score_history, index partiel
 └── src/
-    ├── store.rs             ✏️ MIGRATIONS (include_str 0024), SCHEMA_SCORE, lectures, écriture, purge, remove_key, test de schéma
+    ├── store.rs             ✏️ MIGRATIONS (include_str 0024), SCHEMA_SCORE, lectures, écriture, purge, remove_key, test de schéma (liste des tables et index)
     ├── score/inputs.rs      ✅ assemblage des entrées depuis le Store
-    └── tick.rs              ✏️ calcul et écriture après vulns_freshness, purge avec les autres
+    └── tick.rs              ✏️ calcul et écriture après vulns_freshness, purge avec les autres, `context` en `pub(crate)`, tests de passage (`mod tests`)
 ```
 
 ## User Journey
@@ -52,6 +52,8 @@ journey
     Inventaire absent, périmé ou non rapproché, ou vulns-sync ouvert => composants non évalués: 5: cargo test
   section Edge case - constats
     Incident d'un contrôle devenu non surveillé => absent de la note du même passage: 5: cargo test
+    rapprochement en échec (error_count > 0) => constat rapprochement-echec compté: 5: cargo test
+    Lecture ou écriture du score en échec => l'e-mail part quand même: 5: cargo test
     Incident acquitté ou en sourdine => compté: 5: cargo test
     Groupe dérogé => compté en information, N groupes dérogés affichés: 5: cargo test
   section Edge case - historique
@@ -75,7 +77,7 @@ journey
 
 > `store.rs` et `score/inputs.rs`.
 
-- Constats ouverts d'un site, acquittés et en sourdine compris, filtrés par `Control::from_name`.
+- Constats ouverts d'un site, acquittés et en sourdine compris, filtrés par `Control::from_name`, plus un constat `vulns` synthétisé en avertissement (clé `rapprochement-echec`) quand `error_count` de `vuln_match_state` dépasse 0.
 - État évalué par catégorie : `check_runs` (résultat, âge, intervalle) pour les contrôles externes ; `Agent::last_valid_at` et surveillance de `agent:integrity` pour l'agent ; `last_inventory`, péremption, état de rapprochement et constats `vulns-sync` ouverts pour les composants.
 - Groupes dérogés : relecture de `vuln_match_items` et `vuln_waivers` avec `Waiver::applies` = `Ok`, comme l'API des failles, par site.
 - Contrôle externe : `CheckKind::interval(site)` ; `result` vide ou `last_valid_at` à `None` = non évalué ; `vulns-sync` : incidents de `_veilleur` des sources qui servent le site.
@@ -85,7 +87,8 @@ journey
 
 > Après `close_unwatched` et `vulns_freshness`, avant `notify`.
 
-- Calcul pour chaque site configuré, sans budget propre ; suppression de la ligne `score_current` des sites absents de la configuration ; l'historique n'est supprimé que par `site remove` et par âge.
+- `context` devient `pub(crate)` pour fournir `Ctx { agent, baseline }` à `Control::watched`.
+- Calcul pour chaque site configuré, sans budget propre ; infaillible comme `vulns_freshness` (erreur journalisée, passage continué) ; suppression de la ligne `score_current` des sites absents de la configuration ; l'historique n'est supprimé que par `site remove` et par âge.
 
 ### `4)` `remove_key`
 

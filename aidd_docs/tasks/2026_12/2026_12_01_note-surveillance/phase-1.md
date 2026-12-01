@@ -68,12 +68,12 @@ journey
 > Pur : ni horloge, ni base, ni flottant.
 
 - `Category` (cinq) et `category_of(Control) -> Option<Category>`, `match` exhaustif ; `None` pour les sept contrôles hors note.
-- Entrée : constats ouverts (`Control`, clé, gravité) et, par catégorie, `evaluated: bool`. Sortie : `Score { points: Option<u8>, letter: Option<Letter>, coverage: u8, categories, caps, version }`.
-- Points = max(0, `moy` des évaluées − déduction des non évaluées) ; sous couverture 50, `points` et `letter` sont vides.
+- Entrée : constats ouverts (`Control`, clé, gravité) et, par catégorie, `evaluated: bool`. Sortie : `Score { points: Option<u8>, letter: Option<Letter>, coverage: u8, categories, caps, version }`. Calculs en `u32`, soustraction saturante, conversion en `u8` à la fin.
+- Points = max(0, `moy` des évaluées − déduction), déduction = (Σ `p × poids`) ÷ 100 sur les catégories non évaluées ; sous couverture 50, `points` et `letter` sont vides.
 
 ### `3)` Tests
 
-- Cohérence : chaque `Control::ALL` est classé ; un test énumère le classement attendu pour attraper une variante rangée dans la mauvaise catégorie.
+- Cohérence : le `match` de `category_of` n'a aucun joker (une variante ajoutée ne compile plus) ; un test énumère le classement attendu pour attraper une variante rangée dans la mauvaise catégorie.
 - Golden (valeurs du plan), permutation, grille de monotonie : évaluations fixes, 0 à n constats par gravité et par catégorie, catégories non évaluées comprises ; une baisse de gravité d'un incident existant n'entre pas dans la grille.
 
 ## Test acceptance criteria
@@ -82,4 +82,4 @@ journey
 | ---- | ------------------- |
 | 1 | `docs/score.md` contient la table des 17 contrôles, le barème, les poids, les lettres, les plafonds, la couverture, la rétention et la phrase de cadrage ; `decisions.md` reprend chaque valeur |
 | 2 | Aucun `f32` ni `f64` dans le module ; `score` ne dépend pas de `Store` ; `ack`, `snooze` et constats `_veilleur` n'existent pas dans l'entrée |
-| 3 | Les six valeurs de référence du plan sortent exactement et la déduction des catégories non évaluées est testée à la main ; la permutation n'a aucun effet ; la grille de monotonie passe, dont le cas « catégorie non évaluée plus une information » et le cas de régression de la relecture (évaluées : transport 1 critique + 1 avertissement, exposition 1 critique ; non évaluées : intégrité 1 critique + 1 avertissement, en-têtes 1 critique + 1 avertissement + 1 information ; une information ajoutée en composants ne relève ni les points ni la lettre) et une simulation exhaustive de la grille ; constat critique avec contrôle en erreur : plafond conservé |
+| 3 | Les six valeurs de référence du plan sortent exactement et la déduction des catégories non évaluées est testée à la main ; la permutation n'a aucun effet ; la grille de monotonie passe, dont le cas « catégorie non évaluée plus une information » et deux cas de régression de la relecture, composants évalués puis non évalués (évaluées : transport 1 critique + 1 avertissement, exposition 1 critique ; non évaluées : intégrité 1 critique + 1 avertissement, en-têtes 1 critique + 1 avertissement + 1 information ; une information ajoutée en composants : évalués, la note de composants baisse de 3 ; non évalués, la déduction reste à 14 et les points ne montent pas) ; la grille est énumérée (32 états d'évaluation × une catégorie × 0, 1, 2 et 5 constats par gravité × un pas d'ajout) et complétée par un tirage à graine fixe d'au moins 100 000 états ; constat critique avec contrôle en erreur : plafond conservé |

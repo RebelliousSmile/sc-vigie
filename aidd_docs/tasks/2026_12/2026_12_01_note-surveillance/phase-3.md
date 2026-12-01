@@ -42,7 +42,7 @@ journey
     Site sain => status montre lettre, points, couverture, version: 5: cargo test
   section Edge case - affichage
     Couverture < 50 => ni points ni lettre, couverture dite: 5: cargo test
-    Points 100 avec lettre B => cause du plafond indiquée: 5: cargo test
+    Points ≥ 90 avec lettre B (couverture < 100), par exemple 97 => cause du plafond indiquée: 5: cargo test
     site list tabulé => note en dernière colonne, colonnes précédentes inchangées: 5: cargo test
   section Edge case - API
     Réponse existante sans score => client console inchangé: 5: cargo test
