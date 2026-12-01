@@ -17,7 +17,11 @@ status: todo
 │   └── decisions.md      ✏️ une ligne datée (2026-12-01) par valeur figée, au format du registre (poids, barème, seuils, plafonds, rétention, version 1)
 └── src/
     ├── lib.rs                ✏️ pub mod site_score
-    └── site_score/mod.rs     ✅ module pur : Category, category_of, Input, SiteScore, compute
+    └── site_score/mod.rs     ✅ module pur : Category, category_of, Input, SiteScore, Rank, compute
+```
+
+```txt
+.
 └── tests/site_score.rs       ✅ golden, permutation, perte d'évaluation, grille et tirage (xorshift local), codes de raison
 ```
 
@@ -78,7 +82,7 @@ journey
 - `Category` (cinq) et `category_of(Control) -> Option<Category>`, `match` exhaustif ; `None` pour les sept contrôles hors note.
 - Entrée : constats ouverts (`Control`, clé, gravité), par catégorie `evaluated: bool` et sa `reason: Option<Reason>` (code court, reprise telle quelle dans `SiteScore.categories`), et `waived_groups: u32`. Sortie : `SiteScore { points: Option<u8>, letter: Option<Letter>, coverage: u8, categories, caps, waived_groups, version }`. Calculs en `u32`, conversion en `u8` à la fin.
 - `impl Display for Reason` (codes courts et rendu « composants non évalués : source wordfence refusée ») et les constantes de libellés (causes de plafond, phrase de cadrage) vivent dans le module pur ; la phase 3 ne fait que les afficher.
-- `SiteScore` implémente un ordre `Ord` « pire d'abord » (lettre, puis points, puis couverture, « vide » plus bas que F), réutilisé par `tick` pour le point `day` (`ON CONFLICT`).
+- Une clé de rang `Rank { letter, points, coverage }` (« vide » le plus bas, puis lettre, points, couverture croissants) est exposée par `SiteScore` ; c'est elle que `tick` compare en Rust pour le point `day` (pas d'`Ord` sur `SiteScore`, qui porte aussi des catégories et des plafonds).
 - Points = Σ(poids × note) ÷ 100 sur les cinq catégories, plafonds de gravité ensuite ; couverture < 100 → lettre ≤ B ; couverture < 50 → `points` et `letter` vides.
 
 ### `3)` Tests
@@ -87,7 +91,7 @@ journey
 - Golden (valeurs du plan), permutation, perte d'évaluation, plafond `agent:integrity` distingué de `agent:root` et `agent:must-contain`.
 - Ordre de la lettre : « ni points ni lettre » est plus bas que F.
 - Table des codes de raison : un test par code, dont le rendu « composants non évalués : source wordfence refusée ».
-- Grille : 32 états d'évaluation × une catégorie × 0, 1, 2 et 5 constats par gravité × un pas d'ajout (et, pour chaque état, la perte d'une évaluation), complétée par un tirage à graine fixe (xorshift local au test, aucune crate de hasard) d'au moins 100 000 états.
+- Grille : 32 états d'évaluation × une catégorie × 0, 1, 2 et 5 constats par gravité × un pas d'ajout (et, pour chaque état, la perte d'une évaluation), complétée par un tirage à graine fixe incluant la dérive `agent:integrity` et les cinq catégories à la fois (xorshift local au test, aucune crate de hasard) d'au moins 100 000 états.
 
 ## Test acceptance criteria
 

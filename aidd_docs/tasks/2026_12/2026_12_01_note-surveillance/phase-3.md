@@ -23,11 +23,11 @@ status: todo
 ├── docs/
 │   ├── api-console.md    ✏️ champs, jour UTC, paragraphe « Base de données », sortie non destinée à un client
 │   ├── audit-chemin-critique.md  ✏️ colonnes de `site list` citées par rang (l. 117-122)
-│   ├── hebergement.md    ✏️ ligne de retour arrière (une base 0024 est refusée par l'ancien binaire) ; `protocole-agent.md:393` et `hebergement.md:177` citent `site list` sans colonne : rien à changer
+│   ├── hebergement.md    ✏️ ligne « 0024 non déployée » (comme 0022), retour arrière, jeton Wordfence lu par `tick` ; ligne de retour arrière (une base 0024 est refusée par l'ancien binaire) ; `protocole-agent.md:393` et `hebergement.md:177` citent `site list` sans colonne : rien à changer
 │   └── score.md          ✏️ (créé en phase 1)
 ├── docs/failles.md       ✏️ jeton Wordfence lu aussi par `tick`
-├── README.md             ✏️ lignes 9-13 (lien `docs/score.md`), 22 (`tick`), 24 (`status`), 25 (`site list`)
-├── tests/support/schema23.rs  ✏️ réutilisé (créé en phase 2) pour `status` et `site list` sur base antérieure
+├── README.md             ✏️ lignes 9-13 (lien `docs/score.md`), 22 (`tick`), 24 (`status`), 25 (`site list`), 37 (`site remove` : l'historique de note part avec les clés)
+├── tests/support/schema23.rs  réutilisé sans modification (créé en phase 2) pour `status` et `site list` sur base antérieure
 └── CHANGELOG.md          ✏️ entrée en anglais sous [Unreleased]
 ```
 
@@ -85,7 +85,7 @@ journey
 > `docs/api-console.md`, `README.md`, `CHANGELOG.md` et les docs qui citent les colonnes de `site list`.
 
 - Jour UTC, tendance, champ additif, paragraphe « Base de données » (base ancienne : `score` nul, 200), mention que la sortie console n'est pas destinée à un client.
-- README (ligne 22 `tick` : « calcule la note » ; lignes 9-13 : lien vers `docs/score.md` ; ligne 24, `vigie status` : ligne de note, couverture, version, tendance, raison ; ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (correction aussi d'un défaut existant, à dire au changelog ; remplacer le test de colonne par `$0 !~ /\tphp(\t|$)/`, indépendant du nombre de colonnes du binaire déjà en place, et « quatrième colonne » par une formulation sans rang ; l'ajout d'une dernière colonne ne change aucun rang), `hebergement.md` (retour arrière) ; `inventaire.md:74` ne cite pas l'ordre des colonnes : rien à changer ; entrée de changelog en anglais.
+- README (ligne 37 `site remove` : l'historique de note part avec les clés ; ligne 22 `tick` : « calcule la note » ; lignes 9-13 : lien vers `docs/score.md` ; ligne 24, `vigie status` : ligne de note, couverture, version, tendance, raison ; ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (correction aussi d'un défaut existant, à dire au changelog ; remplacer le test de colonne par `$0 !~ /\tphp(\t|$)/`, indépendant du nombre de colonnes du binaire déjà en place, et « quatrième colonne » par une formulation sans rang ; l'ajout d'une dernière colonne ne change aucun rang), `hebergement.md` (retour arrière) ; `inventaire.md:74` ne cite pas l'ordre des colonnes : rien à changer ; entrée de changelog en anglais.
 - `hebergement.md` : ligne « migration `0024.sql`, issue #66 : non déployée » comme pour 0022 ; `failles.md` et `hebergement.md` : le jeton Wordfence est désormais aussi lu par `tick` (permissions du fichier, même utilisateur `vigie`) ;  `docs/score.md` : exemples de sortie de `status` et de `site list`.
 - Exemples en `site-a`, `site-b` et IP RFC 5737.
 
