@@ -78,6 +78,7 @@ journey
 - `Category` (cinq) et `category_of(Control) -> Option<Category>`, `match` exhaustif ; `None` pour les sept contrôles hors note.
 - Entrée : constats ouverts (`Control`, clé, gravité), par catégorie `evaluated: bool` et sa `reason: Option<Reason>` (code court, reprise telle quelle dans `SiteScore.categories`), et `waived_groups: u32`. Sortie : `SiteScore { points: Option<u8>, letter: Option<Letter>, coverage: u8, categories, caps, waived_groups, version }`. Calculs en `u32`, conversion en `u8` à la fin.
 - `impl Display for Reason` (codes courts et rendu « composants non évalués : source wordfence refusée ») et les constantes de libellés (causes de plafond, phrase de cadrage) vivent dans le module pur ; la phase 3 ne fait que les afficher.
+- `SiteScore` implémente un ordre `Ord` « pire d'abord » (lettre, puis points, puis couverture, « vide » plus bas que F), réutilisé par `tick` pour le point `day` (`ON CONFLICT`).
 - Points = Σ(poids × note) ÷ 100 sur les cinq catégories, plafonds de gravité ensuite ; couverture < 100 → lettre ≤ B ; couverture < 50 → `points` et `letter` vides.
 
 ### `3)` Tests
