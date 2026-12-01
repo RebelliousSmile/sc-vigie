@@ -22,7 +22,7 @@ status: todo
 ├── docs/
 │   ├── api-console.md    ✏️ champs, jour UTC, paragraphe « Base de données », sortie non destinée à un client
 │   ├── audit-chemin-critique.md  ✏️ colonnes de `site list` citées par rang (l. 117-122)
-│   ├── inventaire.md, hebergement.md  ✏️ si leur exemple de `site list` cite les colonnes
+│   ├── inventaire.md, hebergement.md  ✏️ `hebergement.md` : ligne de retour arrière (une base 0024 est refusée par l'ancien binaire) ; `protocole-agent.md:393` et `hebergement.md:177` citent `site list` sans colonne : rien à changer
 │   └── score.md          ✏️ (créé en phase 1)
 ├── README.md             ✏️ tableau des commandes, colonne de `site list` (l. 25)
 └── CHANGELOG.md          ✏️ entrée en anglais sous [Unreleased]
@@ -51,6 +51,8 @@ journey
     Points ≥ 90 avec lettre B (couverture < 100), par exemple 97 => cause du plafond indiquée: 5: cargo test
     site list tabulé => note en dernière colonne, colonnes précédentes inchangées: 5: cargo test
     Base absente ou antérieure => colonne note à n/d, la base n'est pas créée: 5: cargo test
+    Couverture 40 => site list affiche - -/40, status montre les critiques ouverts: 5: cargo test
+    Incident content ouvert => status affiche injoignable à côté de la note: 5: cargo test
     vigie status --help => phrase de cadrage présente: 5: cargo test
   section Edge case - API
     Réponse existante sans score => client console inchangé: 5: cargo test
@@ -64,8 +66,8 @@ journey
 
 > `vigie status` et `vigie site list`.
 
-- `status` : ligne de note par site (lettre, points, couverture, version, tendance, « dont N groupes dérogés », cause du plafond) suivie de la phrase de cadrage ; la même phrase dans l'aide de la commande.
-- `site list` : une colonne en dernier, `lettre points/couverture` (par exemple `B 100/85`) ou `n/d` quand il n'y a pas de note, tabulée comme les autres, sans phrase ; le runtime n'est plus la dernière colonne.
+- `status` : ligne de note par site (lettre, points, couverture, version, âge du calcul, tendance, « dont N groupes dérogés », cause du plafond, nombre de critiques ouverts sous couverture 50, « injoignable » quand l'incident `content` est ouvert) suivie de la phrase de cadrage ; la même phrase dans l'aide de la commande.
+- `site list` : une colonne en dernier, `lettre points/couverture` (par exemple `B 100/85`), `- -/40` sous couverture 50, `n/d` seulement sans ligne `score_current`, tabulée comme les autres, sans phrase ; le runtime n'est plus la dernière colonne.
 - Lecture de `score_current` et de `score_history` (tendance), jamais de recalcul, sans échec ni création de base si elle est absente ou antérieure à `SCHEMA_SCORE`.
 
 ### `2)` API
@@ -79,7 +81,7 @@ journey
 > `docs/api-console.md`, `README.md`, `CHANGELOG.md` et les docs qui citent les colonnes de `site list`.
 
 - Jour UTC, tendance, champ additif, paragraphe « Base de données » (base ancienne : `score` nul, 200), mention que la sortie console n'est pas destinée à un client.
-- README (ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (colonnes citées par rang, dont le `$4` déjà inexact), `inventaire.md` et `hebergement.md` si besoin ; entrée de changelog en anglais.
+- README (ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (colonnes citées par rang, dont le `$4` déjà inexact), `inventaire.md` si son exemple cite les colonnes, `hebergement.md` (retour arrière) ; entrée de changelog en anglais.
 - Exemples en `site-a`, `site-b` et IP RFC 5737.
 
 ### `4)` Console

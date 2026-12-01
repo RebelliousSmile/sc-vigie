@@ -48,6 +48,7 @@ journey
     Deux tick le même jour => un seul point day, à l'état le plus bas: 5: cargo test
     Correction dans la journée => score_current remonte, le point day reste au pire: 5: cargo test
   section Edge case - évaluation
+    Agent muet avec agent_silence supérieur à 24 h => seuil max(24 h, agent_silence) respecté: 5: cargo test
     Site WordPress sain avec agent et référence => exposition et intégrité évaluées: 5: cargo test
     Agent sans référence d'empreintes => intégrité non évaluée: 5: cargo test
     Une erreur transitoire d'un contrôle externe => évaluation conservée grâce à last_ok: 5: cargo test
@@ -80,18 +81,18 @@ journey
 > `migrations/0024.sql`, déclarée dans `store.rs`.
 
 - `score_current` (site clé primaire, instant, points, lettre, couverture, version, note de chaque catégorie (NULL = aucune donnée) et drapeau `évaluée`, plafonds actifs en masque de bits (critique, intégrité, avertissement, couverture), effectifs par gravité, groupes dérogés ; entiers ou texte court, nullables) ; `score_history` (site, instant, jour UTC, `kind`, mêmes mesures) avec index unique **partiel** `(site, jour) WHERE kind = 'day'`. Aucune donnée libre, aucun `detail`. La tendance se lit dans `score_history`, avec la même garde de schéma.
-- `ALTER TABLE check_runs ADD COLUMN last_ok INTEGER` puis `UPDATE check_runs SET last_ok = last_run WHERE result IN ('ok','finding')` ; `record_result_in` l'écrit par `CASE` à l'insertion et dans la clause de conflit (conservée si le résultat est une erreur), `record_run` la laisse intacte, `CheckRun` et son `SELECT` l'exposent, et le test de colonnes de `check_runs` est mis à jour.
-- `include_str!("../migrations/0024.sql")` dans `MIGRATIONS` avec son commentaire de version, `SCHEMA_SCORE = version_of(...)`. Mettre à jour le test de migration (`assert_eq!(SCHEMA_ERRORS, MIGRATIONS.len())` devient `SCHEMA_SCORE`, la chaîne `SCHEMA_SNOOZE + 1` et les listes de colonnes, de tables et d'index).
+- `ALTER TABLE check_runs ADD COLUMN last_ok INTEGER` puis `UPDATE check_runs SET last_ok = last_run WHERE result IN ('ok','finding')` ; `record_result_in` l'écrit à l'insertion par `CASE WHEN ?result <> 'error' THEN ?last_run END` et dans la clause de conflit par `CASE WHEN excluded.result <> 'error' THEN excluded.last_run ELSE check_runs.last_ok END`, `record_run` la laisse intacte, `CheckRun` et son `SELECT` l'exposent, et le test de colonnes de `check_runs` est mis à jour.
+- `include_str!("../migrations/0024.sql")` dans `MIGRATIONS` avec son commentaire de version, `SCHEMA_SCORE = version_of(...)`. Mettre à jour le test de migration (`store.rs` ~4155) : garder `SCHEMA_SNOOZE + 1 == SCHEMA_ERRORS`, ajouter `SCHEMA_ERRORS + 1 == SCHEMA_SCORE` et `SCHEMA_SCORE == MIGRATIONS.len()`, et lister dans les attentes de schéma (~3665) les tables `score_current` et `score_history`, l'index partiel et la colonne `check_runs.last_ok`.
 
 ### `2)` Lectures et écritures
 
 > `store.rs`, `score/inputs.rs`, `matching/report.rs`.
 
 - Constats ouverts d'un site, acquittés et en sourdine compris, filtrés par `Control::from_name`, plus un constat `vulns` en avertissement (clé `rapprochement-echec`) quand `error_count` de `vuln_match_state` dépasse 0.
-- État évalué par catégorie : `last_ok` de `check_runs` (via `check_results`, pas `check_runs()`) et `CheckKind::interval(site)` pour les contrôles externes ; `Agent::last_valid_at` et surveillance de `agent:integrity` pour l'agent ; pour les composants : dernier inventaire non périmé, `vuln_match_state` (`inventory_id`, `active_run`, `match_epoch` = `epoch::match_epoch`, `error_count` = 0), les sources attendues (`sources_for` pour le CMS et les écosystèmes du dernier inventaire) contre `registry::declared(config)`, `vuln_sources.active_generation` > 0 de chacune, et constats `vulns-sync` ouverts de `_veilleur` pour ces sources, `kev` et `epss`.
+- État évalué par catégorie : `last_ok` de `check_runs` (via `check_results`, pas `check_runs()`) et `CheckKind::interval(site)` pour les contrôles externes ; `Agent::last_valid_at` (seuil max(24 h, `site.agent_silence`)) et surveillance de `agent:integrity` pour l'agent ; pour les composants : dernier inventaire non périmé, `vuln_match_state` (`inventory_id`, `active_run`, `match_epoch` = `epoch::match_epoch`, `error_count` = 0), les sources attendues (`sources_for` pour le CMS et les écosystèmes du dernier inventaire) contre `registry::declared(config)`, `vuln_sources.active_generation` > 0 de chacune, et constats `vulns-sync` ouverts de `_veilleur` pour ces sources, `kev` et `epss`.
 - `sources_for(kind, écosystèmes)` pure, avec un test sur `registry::KNOWN` et `ENRICHMENT` : chaque identifiant est classé. Sources `agent` et `ci` déclarées : chacune reçue, fraîche et rapprochée.
 - `waived_groups(results, rows, now)` publique dans `matching/report.rs` ; lue seulement si un incident `vulns` est ouvert ou si le site a une dérogation valide.
-- Écriture de la ligne courante et des points `day` et `letter` selon le plan ; `purge_score_history(now)` sur le modèle de `purge_logs`.
+- Écriture de la ligne courante et des points `day` et `letter` selon le plan, dans une seule transaction `Immediate` par site ; `purge_score_history(now)` sur le modèle de `purge_logs`.
 
 ### `3)` `tick`
 
