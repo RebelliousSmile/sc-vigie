@@ -81,7 +81,7 @@ journey
 > `docs/api-console.md`, `README.md`, `CHANGELOG.md` et les docs qui citent les colonnes de `site list`.
 
 - Jour UTC, tendance, champ additif, paragraphe « Base de données » (base ancienne : `score` nul, 200), mention que la sortie console n'est pas destinée à un client.
-- README (ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (colonnes citées par rang, dont le `$4` déjà inexact), `inventaire.md` si son exemple cite les colonnes, `hebergement.md` (retour arrière) ; entrée de changelog en anglais.
+- README (ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (corriger `$4` en `$5` : le runtime est déjà la cinquième colonne ; l'ajout d'une dernière colonne ne change aucun rang), `inventaire.md` si son exemple cite les colonnes, `hebergement.md` (retour arrière) ; entrée de changelog en anglais.
 - Exemples en `site-a`, `site-b` et IP RFC 5737.
 
 ### `4)` Console

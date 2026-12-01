@@ -15,8 +15,8 @@ status: todo
 ├── migrations/0024.sql      ✅ score_current, score_history, index partiel, check_runs.last_ok
 ├── tests/score_tick.rs      ✅ tests de passage via `tick::run_with` (modèle : `tests/external_checks.rs`)
 └── src/
-    ├── score/mod.rs         ✏️ `pub mod inputs;`
-    ├── score/inputs.rs      ✅ assemblage des entrées depuis le Store
+    ├── site_score/mod.rs         ✏️ `pub mod inputs;`
+    ├── site_score/inputs.rs      ✅ assemblage des entrées depuis le Store
     ├── store.rs             ✏️ MIGRATIONS (include_str 0024), SCHEMA_SCORE, `record_result` écrit `last_ok`, lectures, écriture, purge, remove_key, test de migration et de schéma
     ├── vulns/matching/report.rs  ✏️ `waived_groups` publique
     └── tick.rs              ✏️ calcul et écriture après vulns_freshness, purge avec les autres
@@ -28,7 +28,7 @@ status: todo
 flowchart TD
   A[tick : contrôles, incidents, failles] --> B[close_unwatched, vulns_freshness]
   B --> C[inputs : constats ouverts, état évalué, groupes dérogés]
-  C --> D[score::compute]
+  C --> D[site_score::compute]
   D --> E[score_current écrasée]
   E --> F{point à écrire ?}
   F -->|nouveau jour ou pire état| G[score_history day]
@@ -59,11 +59,12 @@ journey
     Source attendue non déclarée ou jamais chargée (dont source du CMS) => composants non évalués: 5: cargo test
     vulns-sync ouvert pour une source qui sert le site => composants non évalués ; pour une autre => évalués: 5: cargo test
   section Edge case - constats
-    Incident d'un contrôle devenu non surveillé => absent de la note du même passage: 5: cargo test
+    Incident d'un contrôle devenu non surveillé ou clé d'agent retirée => absent de la note du même passage, points qui peuvent monter, couverture réduite: 5: cargo test
+    Inventaire vide ou sans écosystème retenu => composants non évalués: 5: cargo test
     rapprochement en échec (error_count > 0) => constat rapprochement-echec compté: 5: cargo test
     Incident acquitté ou en sourdine => compté: 5: cargo test
     Groupe dérogé => compté en information, N groupes dérogés affichés: 5: cargo test
-    Lecture ou écriture du score en échec (table score_current absente ou base en lecture seule) => l'e-mail part quand même, mêmes notifications qu'avant: 5: cargo test
+    Lecture ou écriture du score en échec (table score_current ou score_history supprimée) => l'e-mail part quand même, mêmes notifications qu'avant: 5: cargo test
   section Edge case - historique
     Premier calcul non vide => un point letter ; premier calcul vide => aucun point: 5: cargo test
     Lettre qui change deux fois dans l'heure => score_current exact, point letter écrit au tick suivant l'heure: 5: cargo test
@@ -81,12 +82,12 @@ journey
 > `migrations/0024.sql`, déclarée dans `store.rs`.
 
 - `score_current` (site clé primaire, instant, points, lettre, couverture, version, note de chaque catégorie (NULL = aucune donnée) et drapeau `évaluée`, plafonds actifs en masque de bits (critique, intégrité, avertissement, couverture), effectifs par gravité, groupes dérogés ; entiers ou texte court, nullables) ; `score_history` (site, instant, jour UTC, `kind`, mêmes mesures) avec index unique **partiel** `(site, jour) WHERE kind = 'day'`. Aucune donnée libre, aucun `detail`. La tendance se lit dans `score_history`, avec la même garde de schéma.
-- `ALTER TABLE check_runs ADD COLUMN last_ok INTEGER` puis `UPDATE check_runs SET last_ok = last_run WHERE result IN ('ok','finding')` ; `record_result_in` l'écrit à l'insertion par `CASE WHEN ?result <> 'error' THEN ?last_run END` et dans la clause de conflit par `CASE WHEN excluded.result <> 'error' THEN excluded.last_run ELSE check_runs.last_ok END`, `record_run` la laisse intacte, `CheckRun` et son `SELECT` l'exposent, et le test de colonnes de `check_runs` est mis à jour.
+- `ALTER TABLE check_runs ADD COLUMN last_ok INTEGER` puis `UPDATE check_runs SET last_ok = last_run WHERE result IN ('ok','finding')` ; `record_result_in` l'écrit à l'insertion par `CASE WHEN ?4 <> 'error' THEN ?3 END` (paramètres positionnels de l'`INSERT` existant) et dans la clause de conflit par `CASE WHEN excluded.result <> 'error' THEN excluded.last_run ELSE check_runs.last_ok END`, `record_run` la laisse intacte, `CheckRun` et son `SELECT` l'exposent, et le test de colonnes de `check_runs` est mis à jour.
 - `include_str!("../migrations/0024.sql")` dans `MIGRATIONS` avec son commentaire de version, `SCHEMA_SCORE = version_of(...)`. Mettre à jour le test de migration (`store.rs` ~4155) : garder `SCHEMA_SNOOZE + 1 == SCHEMA_ERRORS`, ajouter `SCHEMA_ERRORS + 1 == SCHEMA_SCORE` et `SCHEMA_SCORE == MIGRATIONS.len()`, et lister dans les attentes de schéma (~3665) les tables `score_current` et `score_history`, l'index partiel et la colonne `check_runs.last_ok`.
 
 ### `2)` Lectures et écritures
 
-> `store.rs`, `score/inputs.rs`, `matching/report.rs`.
+> `store.rs`, `site_score/inputs.rs`, `matching/report.rs`.
 
 - Constats ouverts d'un site, acquittés et en sourdine compris, filtrés par `Control::from_name`, plus un constat `vulns` en avertissement (clé `rapprochement-echec`) quand `error_count` de `vuln_match_state` dépasse 0.
 - État évalué par catégorie : `last_ok` de `check_runs` (via `check_results`, pas `check_runs()`) et `CheckKind::interval(site)` pour les contrôles externes ; `Agent::last_valid_at` (seuil max(24 h, `site.agent_silence`)) et surveillance de `agent:integrity` pour l'agent ; pour les composants : dernier inventaire non périmé, `vuln_match_state` (`inventory_id`, `active_run`, `match_epoch` = `epoch::match_epoch`, `error_count` = 0), les sources attendues (`sources_for` pour le CMS et les écosystèmes du dernier inventaire) contre `registry::declared(config)`, `vuln_sources.active_generation` > 0 de chacune, et constats `vulns-sync` ouverts de `_veilleur` pour ces sources, `kev` et `epss`.
@@ -98,7 +99,7 @@ journey
 
 > Après `close_unwatched` et `vulns_freshness`, avant `notify`.
 
-- `score/inputs.rs` reçoit le `Ctx { agent, baseline }` construit par `tick` ; `context` reste privée ; `store.agents()` est relu avant le calcul.
+- `site_score/inputs.rs` reçoit le `Ctx { agent, baseline }` construit par `tick` ; `context` reste privée ; `store.agents()` est relu avant le calcul.
 - Calcul pour chaque site configuré, sans budget propre ; infaillible comme `vulns_freshness` (erreur journalisée, passage continué) ; suppression de la ligne `score_current` des sites absents de la configuration.
 
 ### `4)` `remove_key`

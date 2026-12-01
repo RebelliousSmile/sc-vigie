@@ -4,7 +4,7 @@ status: todo
 
 <!-- Fill or omit these sections; never add, rename, or reorder one. -->
 
-# Instruction: Formule et module `score`
+# Instruction: Formule et module `site_score`
 
 ## Architecture projection
 
@@ -16,8 +16,8 @@ status: todo
 │   ├── score.md          ✅ formule, table de rattachement, plafonds, barème, lettres, couverture, rétention, phrase de cadrage, jour UTC
 │   └── decisions.md      ✏️ une ligne par valeur figée (poids, barème, seuils, plafonds, rétention, version 1)
 └── src/
-    ├── lib.rs            ✏️ pub mod score
-    └── score/mod.rs      ✅ module pur : Category, category_of, Input, SiteScore, compute
+    ├── lib.rs            ✏️ pub mod site_score
+    └── site_score/mod.rs      ✅ module pur : Category, category_of, Input, SiteScore, compute
 ```
 
 ## User Journey
@@ -52,7 +52,7 @@ journey
     Aucune catégorie évaluée => ni points ni lettre: 5: cargo test
     Perte d'évaluation de transport (9 informations, 1 information en composants, intégrité et en-têtes) => 91 points, lettre A puis B: 5: cargo test
     Racine introuvable (agent:root critique) sur un site sain => D, cause indiquée: 5: cargo test
-    Pire état du jour à égalité de points et de lettre => couverture la plus basse retenue: 5: cargo test
+    Pire état du jour : lettre la plus basse d'abord (95 B avant 100 A), puis points, puis couverture: 5: cargo test
   section Edge case - propriétés
     Permutation des constats => même note: 5: cargo test
     Un constat de plus ou une perte d'évaluation ne relèvent ni points ni lettre: 5: cargo test
@@ -65,9 +65,9 @@ journey
 > Valeurs du plan dans `decisions.md`, formule dans `docs/score.md`.
 
 - Figer poids, barème, seuils, lettres, plafonds, rétention (400 jours) et version 1.
-- Écrire dans `docs/score.md` : jour UTC, tendance entre les points courants et le point `day` de J − 30 de même version, couverture = somme des poids évalués, points = observation de problèmes (à lire avec la couverture), plafond B sans agent ni inventaire (couverture 85, 75 ou 60), double effet de `inventaire-perime-*` et du rapprochement en échec, racine introuvable plafonnée à D, site injoignable (note inchangée un jour, « injoignable » dans `status`), tous les sites WordPress à B au plus tant que Wordfence est refusé, coût des informations dérogées, agent muet, seuil max(24 h, `agent_silence`), retour arrière (une base 0024 est refusée par l'ancien binaire), retrait d'un contrôle, `site remove` sans clé, seuil de 24 h de l'agent, phrase de cadrage (« mesure ce que Vigie observe, ne garantit pas que le site est sûr »), cause du plafond affichée avec les points.
+- Écrire dans `docs/score.md` : jour UTC, tendance entre les points courants et le point `day` de J − 30 de même version, couverture = somme des poids évalués, points = observation de problèmes (à lire avec la couverture), plafond B sans agent ni inventaire (couverture 85, 75 ou 60), double effet de `inventaire-perime-*` et du rapprochement en échec, racine introuvable plafonnée à D, site injoignable (note inchangée un jour, « injoignable » dans `status`), tous les sites WordPress à B au plus tant que Wordfence est refusé, coût des informations dérogées, agent muet, seuil max(24 h, `agent_silence`), retour arrière (une base 0024 est refusée par l'ancien binaire), retrait d'un contrôle, `site remove` sans clé, phrase de cadrage (« mesure ce que Vigie observe, ne garantit pas que le site est sûr »), cause du plafond affichée avec les points.
 
-### `2)` Module `score`
+### `2)` Module `site_score`
 
 > Pur : ni horloge, ni base, ni flottant.
 
@@ -87,5 +87,5 @@ journey
 | Task | Acceptance criteria |
 | ---- | ------------------- |
 | 1 | `docs/score.md` contient la table des 17 contrôles, le barème, les poids, les lettres, les plafonds, la couverture, la rétention et la phrase de cadrage ; `decisions.md` reprend chaque valeur |
-| 2 | `#![deny(clippy::float_arithmetic)]` sur `src/score` et aucun `f32` ni `f64` ; `score::compute` et `score/mod.rs` ne dépendent pas de `Store` (l'import de `Control` est admis) ; `ack`, `snooze` et constats `_veilleur` n'existent pas dans l'entrée |
-| 3 | Les huit valeurs de référence du plan (dont la racine introuvable) sortent exactement ; la permutation n'a aucun effet ; la grille et le tirage (graine fixe, moins de 10 s) ne trouvent aucune montée de points ni de lettre, ni pour un constat de plus ni pour une perte d'évaluation |
+| 2 | `#![deny(clippy::float_arithmetic)]` sur `src/site_score` et aucun `f32` ni `f64` ; `site_score::compute` et `site_score/mod.rs` ne dépendent pas de `Store` (l'import de `Control` est admis) ; `ack`, `snooze` et constats `_veilleur` n'existent pas dans l'entrée |
+| 3 | Les huit valeurs de référence du plan (dont la racine introuvable) sortent exactement ; la permutation n'a aucun effet ; la grille et le tirage (graine fixe) ne trouvent aucune montée de points ni de lettre, ni pour un constat de plus ni pour une perte d'évaluation |
