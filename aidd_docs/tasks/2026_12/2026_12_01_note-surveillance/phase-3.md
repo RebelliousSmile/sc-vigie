@@ -13,15 +13,18 @@ status: todo
 ```txt
 .
 ├── src/
-│   ├── main.rs           ✏️ status, site list
+│   ├── main.rs           ✏️ status, site list, message de site remove
 │   └── api.rs            ✏️ SiteDetail, OverviewSite : champ additif `score`, en dernier
 ├── tests/
 │   ├── api_read.rs       ✏️ champ score dans les réponses, et base antérieure à `SCHEMA_SCORE` (`score: null`, 200)
-│   └── cli.rs            ✏️ `site list` : assertions de fin de ligne (`ends_with("\t-")`, `"\tphp"`) ; tests de `status`
+│   └── cli.rs            ✏️ `site list` : assertions de fin de ligne (lignes ~344-345 `"\t-"`, ~353 `"\tphp"`, ~632 `"\tstatic"`) ; tests de `status` et de `--help`
 ├── app/src-tauri/tests/contract.rs   ✏️ `Client::overview()` et `Client::site()` réussissent avec `score`
-├── docs/protocole-agent.md           ✏️ exemple de sortie de `site list` (ligne 393)
-├── docs/api-console.md   ✏️ champs, jour UTC, sortie non destinée à un client
-├── README.md             ✏️ tableau des commandes, colonne de site list
+├── docs/
+│   ├── api-console.md    ✏️ champs, jour UTC, paragraphe « Base de données », sortie non destinée à un client
+│   ├── audit-chemin-critique.md  ✏️ colonnes de `site list` citées par rang (l. 117-122)
+│   ├── inventaire.md, hebergement.md  ✏️ si leur exemple de `site list` cite les colonnes
+│   └── score.md          ✏️ (créé en phase 1)
+├── README.md             ✏️ tableau des commandes, colonne de `site list` (l. 25)
 └── CHANGELOG.md          ✏️ entrée en anglais sous [Unreleased]
 ```
 
@@ -47,10 +50,12 @@ journey
     Couverture < 50 => ni points ni lettre, couverture dite: 5: cargo test
     Points ≥ 90 avec lettre B (couverture < 100), par exemple 97 => cause du plafond indiquée: 5: cargo test
     site list tabulé => note en dernière colonne, colonnes précédentes inchangées: 5: cargo test
+    Base absente ou antérieure => colonne note à n/d, la base n'est pas créée: 5: cargo test
+    vigie status --help => phrase de cadrage présente: 5: cargo test
   section Edge case - API
     Réponse existante sans score => client console inchangé: 5: cargo test
-    Base antérieure à SCHEMA_SCORE => overview et sites/id répondent 200 avec score nul: 5: cargo test
     Site jamais évalué => score nul: 5: cargo test
+    Base antérieure à SCHEMA_SCORE => overview et sites/id répondent 200 avec score nul: 5: cargo test
 ```
 
 ## Tasks to do
@@ -60,33 +65,34 @@ journey
 > `vigie status` et `vigie site list`.
 
 - `status` : ligne de note par site (lettre, points, couverture, version, tendance, « dont N groupes dérogés », cause du plafond) suivie de la phrase de cadrage ; la même phrase dans l'aide de la commande.
-- `site list` : une colonne en dernier (lettre et points), tabulée comme les autres, sans phrase.
-- Lecture de `score_current` et de `score_history` (tendance), jamais de recalcul, sans échec sur une base antérieure à `SCHEMA_SCORE`.
+- `site list` : une colonne en dernier (lettre et points, ou `n/d` quand il n'y a pas de note), tabulée comme les autres, sans phrase ; le runtime n'est plus la dernière colonne.
+- Lecture de `score_current` et de `score_history` (tendance), jamais de recalcul, sans échec ni création de base si elle est absente ou antérieure à `SCHEMA_SCORE`.
 
 ### `2)` API
 
-> Champs additifs de `SiteView` et `OverviewSite`.
+> Champs additifs de `SiteDetail` et `OverviewSite`.
 
-- `score` optionnel (`SiteDetail`, `OverviewSite`) : points, lettre ou nul, couverture, catégories, version, tendance, instant du calcul. Aucun champ existant modifié.
+- `score` optionnel : points, lettre ou nul, couverture, catégories, version, tendance, instant du calcul. Aucun champ existant modifié.
 
 ### `3)` Documentation
 
-> `docs/api-console.md`, `README.md`, `CHANGELOG.md`.
+> `docs/api-console.md`, `README.md`, `CHANGELOG.md` et les docs qui citent les colonnes de `site list`.
 
-- Jour UTC, tendance, champ additif, paragraphe « Base de données » (base ancienne : `score` nul, 200), mention que la sortie console n'est pas destinée à un client ; colonne de `site list` au README, dont la phrase de la ligne 25 qui dit que le runtime est la dernière colonne ; entrée de changelog en anglais.
+- Jour UTC, tendance, champ additif, paragraphe « Base de données » (base ancienne : `score` nul, 200), mention que la sortie console n'est pas destinée à un client.
+- README (ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (colonnes citées par rang, dont le `$4` déjà inexact), `inventaire.md` et `hebergement.md` si besoin ; entrée de changelog en anglais.
 - Exemples en `site-a`, `site-b` et IP RFC 5737.
 
 ### `4)` Console
 
-> Test de désérialisation.
+> Contrat de lecture côté Rust.
 
-- `app/src-tauri/tests/contract.rs` : une base contenant `score_current` ; `Client::overview()` et `Client::site()` réussissent (serde sans `deny_unknown_fields`, `app/src-tauri/src/client.rs`) ; le test TS n'est ajouté que si un type `score` entre dans `app/src/lib/api.ts`.
+- `app/src-tauri/tests/contract.rs` : une base contenant `score_current` ; `Client::overview()` et `Client::site()` réussissent (serde sans `deny_unknown_fields`, `app/src-tauri/src/client.rs`) ; un test TS n'est ajouté que si un type `score` entre dans `app/src/lib/api.ts`.
 
 ## Test acceptance criteria
 
 | Task | Acceptance criteria |
 | ---- | ------------------- |
-| 1 | Sortie testée sur un site sain, un site sous le seuil de couverture et un site plafonné ; `site list` garde ses colonnes actuelles ; la phrase de cadrage figure dans `status` |
+| 1 | Sortie testée sur un site sain, un site sous le seuil de couverture et un site plafonné ; les trois assertions de `site list` de `tests/cli.rs` sont adaptées ; la phrase de cadrage figure dans `status` et dans l'aide |
 | 2 | Les schémas existants passent sans changement ; `score` est nul pour un site jamais évalué |
 | 3 | Les exemples n'utilisent que `site-a`, `site-b` et des IP RFC 5737 ; l'entrée du changelog est en anglais |
-| 4 | `contract.rs` passe sur une base contenant `score_current` ; `tests/cli.rs` passe avec la note en dernière colonne de `site list` |
+| 4 | `contract.rs` passe sur une base contenant `score_current` |
