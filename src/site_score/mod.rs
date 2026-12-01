@@ -5,6 +5,7 @@
 #![deny(clippy::float_arithmetic)]
 
 pub mod inputs;
+pub mod render;
 pub mod storage;
 
 use std::fmt;
@@ -85,6 +86,17 @@ impl Category {
             Self::Exposure => "exposure",
             Self::Components => "components",
             Self::Integrity => "integrity",
+        }
+    }
+
+    /// Catégorie nommée dans une phrase « … non évalué » (`status`).
+    pub fn not_evaluated(self) -> &'static str {
+        match self {
+            Self::Transport => "transport non évalué",
+            Self::Headers => "en-têtes non évalués",
+            Self::Exposure => "exposition non évaluée",
+            Self::Components => "composants non évalués",
+            Self::Integrity => "intégrité non évaluée",
         }
     }
 

@@ -16,6 +16,8 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
 
+#[path = "support/schema23.rs"]
+mod schema23;
 #[path = "support/veilleur.rs"]
 mod veilleur;
 
@@ -1511,4 +1513,93 @@ async fn the_errors_served_are_sanitized_and_capped_at_fifty_groups() {
     let message = served[0]["message"].as_str().expect("message");
     assert!(!message.chars().any(char::is_control), "{message:?}");
     assert!(message.contains('\u{fffd}'));
+}
+
+// Note de surveillance (#66, `docs/score.md`) : champ additif `score`.
+
+#[tokio::test]
+async fn the_score_is_null_without_a_line_and_served_without_recalculation_with_one() {
+    use vigie::site_score::{Evaluation, Input, OpenFinding, Reason, compute};
+    let v = Veilleur::new();
+    let token = v.token("pc").await;
+    let overview = v.get("/api/v1/overview", &token).await.json();
+    assert!(overview["sites"][0]["score"].is_null(), "{overview}");
+    let detail = v.get("/api/v1/sites/site-a", &token).await.json();
+    assert!(detail["score"].is_null(), "{detail}");
+
+    let mut input = Input::healthy();
+    input.evaluations[3] = Evaluation::not(Reason::SourceRefused("wordfence".into()));
+    input.findings.push(OpenFinding {
+        control: vigie::capability::Control::Check(CheckKind::Headers),
+        severity: Severity::Warning,
+    });
+    v.store()
+        .record_score("site-a", v.now() - 60, &compute(&input))
+        .expect("record_score");
+    for json in [
+        v.get("/api/v1/overview", &token).await.json()["sites"][0]["score"].clone(),
+        v.get("/api/v1/sites/site-a", &token).await.json()["score"].clone(),
+    ] {
+        assert_eq!(json["letter"], "B", "{json}");
+        assert_eq!(json["points"], 89);
+        assert_eq!(json["coverage"], 75);
+        assert_eq!(json["version"], 1);
+        assert_eq!(json["computed_at"], v.now() - 60);
+        assert_eq!(json["cap"], "plafond : avertissement ouvert");
+        assert_eq!(json["counts"], serde_json::json!([0, 1, 0]));
+        let categories = json["categories"].as_array().expect("catégories");
+        assert_eq!(categories.len(), 5);
+        let components = categories
+            .iter()
+            .find(|c| c["name"] == "components")
+            .expect("composants");
+        assert_eq!(components["evaluated"], false);
+        assert_eq!(components["reason"], "source-refusee:wordfence");
+        assert!(json["trend"].is_null());
+    }
+}
+
+#[tokio::test]
+async fn a_base_before_the_score_schema_still_serves_the_overview_and_the_site() {
+    // La base n'est pas migrée par `serve` ici : les routes de lecture ne
+    // citent ni `last_ok` ni la note, et `score` vaut `null`.
+    let dir = tempfile::tempdir().expect("tempdir");
+    let config = veilleur::config(dir.path().join("vigie.db"));
+    schema23::build(&config.database);
+    let v = Veilleur {
+        _dir: dir,
+        config,
+        clock: Arc::new(FakeClock::new(T0)),
+    };
+    let code = device::new_code().expect("code");
+    Store::open_write(v.db())
+        .expect("open_write")
+        .expect("base")
+        .create_pairing(&device::hash(&code), "pc", T0, T0 + PAIRING_TTL)
+        .expect("pairing");
+    let reply = v
+        .send(
+            Request::post("/api/v1/pair")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({ "code": code }).to_string()))
+                .expect("request"),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let token = reply.json()["token"].as_str().expect("token").to_owned();
+    let overview = v.get("/api/v1/overview", &token).await;
+    assert_eq!(overview.status, StatusCode::OK);
+    assert!(overview.json()["sites"][0]["score"].is_null());
+    let detail = v.get("/api/v1/sites/site-a", &token).await;
+    assert_eq!(detail.status, StatusCode::OK);
+    assert!(detail.json()["score"].is_null());
+    // La base n'a pas été migrée par ces lectures.
+    assert_eq!(
+        Store::open_read(v.db())
+            .expect("open_read")
+            .expect("base")
+            .schema_version()
+            .expect("version"),
+        23
+    );
 }

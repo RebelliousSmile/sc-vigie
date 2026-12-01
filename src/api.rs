@@ -856,6 +856,81 @@ struct OverviewSite {
     /// Le plus grave d'entre eux, le plus ancien à gravité égale.
     worst: Option<IncidentJson>,
     last_read: Option<i64>,
+    /// Note de surveillance (#66) ; `null` sans note. Champ additif, en
+    /// dernier.
+    score: Option<ScoreJson>,
+}
+
+/// Note de surveillance d'un site (`docs/score.md`), relue dans
+/// `score_current` sans jamais être recalculée. La sortie console n'est pas
+/// destinée à un client : « composants » y figure sans filtre de
+/// redistribution.
+#[derive(Serialize)]
+struct ScoreJson {
+    /// `null` sous couverture 50.
+    points: Option<u8>,
+    /// `null` sous couverture 50.
+    letter: Option<&'static str>,
+    coverage: u8,
+    /// Version de la formule.
+    version: u16,
+    /// Instant du calcul, en secondes Unix.
+    computed_at: i64,
+    /// Points courants moins ceux du point `day` de J − 30 de même version.
+    trend: Option<i32>,
+    /// Libellé exact du plafond liant.
+    cap: Option<String>,
+    /// Critiques, avertissements, informations ouverts et comptés.
+    counts: [u32; 3],
+    waived_groups: u32,
+    categories: Vec<ScoreCategoryJson>,
+}
+
+#[derive(Serialize)]
+struct ScoreCategoryJson {
+    name: &'static str,
+    /// 0 à 100.
+    note: u8,
+    evaluated: bool,
+    /// Code ASCII de non-évaluation (`docs/score.md`), `null` si évaluée.
+    reason: Option<String>,
+}
+
+/// Note d'un site ; une erreur de lecture est journalisée et vaut `null`.
+fn score_json(store: &Store, site: &Site, now: i64) -> Option<ScoreJson> {
+    let score = match store.score_current(&site.id) {
+        Ok(score) => score?,
+        Err(err) => {
+            log::error!("{} : note illisible : {err:#}", site.id);
+            return None;
+        }
+    };
+    let trend = store
+        .score_trend(&site.id, score.version, now, score.points)
+        .unwrap_or_else(|err| {
+            log::error!("{} : tendance illisible : {err:#}", site.id);
+            None
+        });
+    Some(ScoreJson {
+        points: score.points,
+        letter: score.letter.map(crate::site_score::Letter::as_str),
+        coverage: score.coverage,
+        version: score.version,
+        computed_at: score.at,
+        trend,
+        cap: score.cap_label(),
+        counts: score.counts,
+        waived_groups: score.waived_groups,
+        categories: crate::site_score::Category::ALL
+            .iter()
+            .map(|category| ScoreCategoryJson {
+                name: category.name(),
+                note: score.notes[category.index()],
+                evaluated: score.evaluated[category.index()],
+                reason: score.reasons[category.index()].clone(),
+            })
+            .collect(),
+    })
 }
 
 #[derive(Serialize)]
@@ -891,6 +966,7 @@ async fn overview_handler(
                     open_count: view.serious().count(),
                     worst: view.serious().next().map(IncidentJson::from),
                     last_read: view.last_read(),
+                    score: score_json(&store, site, now),
                 };
                 (rank, line)
             })
@@ -963,6 +1039,9 @@ struct SiteDetail {
     agent: Option<AgentJson>,
     open_incidents: Vec<IncidentJson>,
     checks: Vec<CheckJson>,
+    /// Note de surveillance (#66) ; `null` sans note. Champ additif, en
+    /// dernier.
+    score: Option<ScoreJson>,
 }
 
 async fn site_handler(
@@ -973,6 +1052,7 @@ async fn site_handler(
     let Some(index) = site_index(&state, id) else {
         return ApiError::NOT_FOUND.into_response();
     };
+    let now = state.clock.unix();
     with_store(&state, "/api/v1/sites", move |state, store| {
         let site = &state.config.sites[index];
         let view = SiteView::read(
@@ -1036,6 +1116,7 @@ async fn site_handler(
             agent,
             open_incidents: view.open.iter().map(IncidentJson::from).collect(),
             checks,
+            score: score_json(&store, site, now),
         }))
     })
     .await

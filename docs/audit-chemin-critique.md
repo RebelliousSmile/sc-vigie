@@ -115,11 +115,13 @@ la sortie est collée ici.
 
 **Avant** le déploiement, avec le binaire en place (qui ne connaît pas encore
 le registre) : un site qui a une clé d'agent (`site list`, troisième colonne
-autre que `sans agent`) doit avoir le runtime `php` (quatrième colonne,
-`php` explicite ou impliqué par `wordpress` et `prestashop`).
+autre que `sans agent`) doit avoir le runtime `php` (cinquième colonne après
+`inventaire : …`, `php` explicite ou impliqué par `wordpress` et
+`prestashop`). Le test ne cite pas de rang qui dépende du nombre de colonnes
+du binaire en place : il cherche le champ `php` entier.
 
 ```console
-$ ~/vigie/bin/vigie site list | awk -F'\t' '$3 != "sans agent" && $4 != "php" { print $1 }'
+$ ~/vigie/bin/vigie site list | awk -F'\t' '$3 != "sans agent" && $0 !~ /\tphp(\t|$)/ { print $1 }'
 ```
 
 Attendu : aucune ligne. Une ligne nomme un site à corriger avant de déployer :

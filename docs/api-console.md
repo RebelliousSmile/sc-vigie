@@ -204,7 +204,8 @@ Forme commune à toutes les routes qui renvoient un incident :
       "state": "non_compliant",
       "open_count": 2,
       "worst": { "...": "un incident" },
-      "last_read": 1791999940
+      "last_read": 1791999940,
+      "score": { "...": "la note de surveillance, ou null" }
     }
   ]
 }
@@ -218,8 +219,55 @@ Forme commune à toutes les routes qui renvoient un incident :
   s'il n'y en a aucun.
 - `last_read` : dernier passage d'un contrôle encore surveillé ou dernier
   rapport d'agent accepté, le plus récent des deux ; `null` si aucun.
+- `score` : note de surveillance du site (voir ci-dessous), `null` sans note.
 - Les sites sont triés par état (voir État d'un site), puis dans l'ordre du
   fichier de configuration.
+
+### Note de surveillance (`score`)
+
+Champ additif et optionnel d'`overview` (par site) et de `sites/{id}`, en
+dernier. La note est calculée par `tick` (`docs/score.md`) et relue dans
+`score_current` : l'API ne la recalcule jamais. **Cette sortie n'est pas
+destinée à un client** : « composants » y figure sans filtre de
+redistribution (les failles Wordfence sont à usage interne).
+
+```json
+{
+  "points": 89,
+  "letter": "B",
+  "coverage": 75,
+  "version": 1,
+  "computed_at": 1791999940,
+  "trend": -3,
+  "cap": "plafond : avertissement ouvert",
+  "counts": [0, 1, 0],
+  "waived_groups": 0,
+  "categories": [
+    { "name": "transport", "note": 100, "evaluated": true, "reason": null },
+    { "name": "components", "note": 100, "evaluated": false, "reason": "source-refusee:wordfence" }
+  ]
+}
+```
+
+- `points` et `letter` : `null` sous couverture 50 (ni points ni lettre).
+- `coverage` : somme des poids des catégories évaluées, 0 à 100 ; sous 100, la
+  lettre est B au plus.
+- `version` : version de la formule ; `trend` ne compare que deux points de
+  même version.
+- `computed_at` : instant du calcul, en secondes Unix : un `tick` en retard
+  le montre. Les jours de l'historique sont des jours UTC.
+- `trend` : points courants moins ceux du point `day` de J − 30 de même
+  version, `null` si ce point manque. Il compare un état courant à un pire état
+  de jour (biais connu, `docs/score.md`).
+- `cap` : libellé exact du plafond liant (« plafond : critique ouvert »,
+  « plafond : dérive d'empreinte », « plafond : avertissement ouvert »,
+  « plafond : couverture N »), `null` sans plafond.
+- `counts` : critiques, avertissements, informations ouverts et comptés.
+- `categories` : les cinq catégories (`transport`, `headers`, `exposure`,
+  `components`, `integrity`) ; `reason` est le code ASCII de
+  non-évaluation (`docs/score.md`), `null` si la catégorie est évaluée.
+- Phrase de cadrage à afficher avec la lettre : « Note de surveillance :
+  mesure ce que Vigie observe, ne garantit pas que le site est sûr. »
 
 ### `GET /api/v1/sites/{id}`
 
@@ -737,6 +785,11 @@ reçoit sous la limite : elle n'envoie ni `limit` ni `cursor`, et ne lit pas
 les routes `logs`.
 
 ## Base de données
+
+La note de surveillance (fichier `0024.sql`, #66 : `score_current`,
+`score_history`, `check_runs.last_ok`) n'est lue que si la base est au schéma
+24. Avant, `score` vaut `null` dans `overview` et `sites/{id}`, qui répondent
+200 : aucune de leurs lectures ne cite `last_ok` ni la note.
 
 L'API ne crée jamais la base et ne la migre pas : `vigie serve` applique les
 migrations au démarrage, `vigie device pair` aussi. Tant que la base est

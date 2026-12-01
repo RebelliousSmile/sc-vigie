@@ -164,6 +164,41 @@ Les codes sont ASCII en base et dans l'API ; le libellé accentué est rendu par
 - `tick` lit le jeton Wordfence (via `ready`) avec le même utilisateur que la
   synchronisation, sinon la source est vue refusée à tort.
 
+## Exemples de sortie
+
+`vigie status` (site fictif, une ligne par site, la phrase de cadrage une
+fois) :
+
+```console
+$ ~/vigie/bin/vigie status
+…
+  site-a  https://site-a.example.org/  contrôlé il y a 2 min
+    note : B 100/100, couverture 75 %, formule v1, calculée il y a 1 min, tendance +3 sur 30 j
+    plafond : couverture 75
+    composants non évalués : source wordfence refusée
+Note de surveillance : mesure ce que Vigie observe, ne garantit pas que le site est sûr.
+```
+
+Sous couverture 50, ni points ni lettre, mais les critiques ouverts se voient :
+
+```console
+    note : aucune note (sous couverture 50 : ni points ni lettre), couverture 40 %, formule v1, calculée il y a 1 min
+    critiques ouverts : 1
+    plafond : couverture 40
+```
+
+`vigie site list` (dernière colonne : `lettre points/couverture`) :
+
+```console
+$ ~/vigie/bin/vigie site list
+site-a	https://site-a.example.org/	sans agent	inventaire : —	-	B 100/75
+site-b	https://site-b.example.org/	sans agent	inventaire : —	-	- -/40
+site-c	https://site-c.example.org/	sans agent	inventaire : —	-	n/d
+```
+
+`n/d` : aucune ligne de note (premier `tick` pas encore passé) ou base
+antérieure à la migration 24.
+
 ## Retour arrière
 
 Une base migrée en 0024 est refusée par l'ancien binaire (« binaire trop

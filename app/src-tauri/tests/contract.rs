@@ -995,3 +995,19 @@ async fn reads_components_vulns_and_sources() {
         .expect_err("curseur illisible");
     assert_eq!(err.kind, ErrorKind::BadRequest);
 }
+
+/// Note de surveillance (#66) : le veilleur sert un champ additif `score` ;
+/// la console ne le lit pas encore et ses lectures doivent rester valides.
+#[tokio::test]
+async fn a_score_in_the_responses_does_not_break_the_console_reads() {
+    use vigie::site_score::{Input, compute};
+    let v = Veilleur::start().await;
+    v.store()
+        .record_score("site-a", T0 - 60, &compute(&Input::healthy()))
+        .expect("record_score");
+    let client = v.paired("poste").await;
+    let overview = client.overview().await.expect("overview");
+    assert_eq!(overview.sites.len(), 2);
+    let detail = client.site("site-a").await.expect("site");
+    assert_eq!(detail.id, "site-a");
+}
