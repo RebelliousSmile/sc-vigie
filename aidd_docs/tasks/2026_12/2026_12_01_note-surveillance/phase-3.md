@@ -66,7 +66,7 @@ journey
 
 > `vigie status` et `vigie site list`.
 
-- `status` : ligne de note par site (lettre, points, couverture, version, âge du calcul, tendance, « dont N groupes dérogés », cause du plafond, nombre de critiques ouverts sous couverture 50, « injoignable » quand l'incident `content` est ouvert) suivie de la phrase de cadrage ; la même phrase dans l'aide de la commande.
+- `status` : ligne de note par site (lettre, points, couverture, version, âge du calcul, tendance, « dont N groupes dérogés », cause du plafond (libellés exacts du plan), raison de chaque catégorie non évaluée, nombre de critiques ouverts sous couverture 50, « injoignable » quand l'incident `content` est ouvert) suivie de la phrase de cadrage ; la même phrase dans l'aide de la commande.
 - `site list` : une colonne en dernier, `lettre points/couverture` (par exemple `B 100/85`), `- -/40` sous couverture 50, `n/d` seulement sans ligne `score_current`, tabulée comme les autres, sans phrase ; le runtime n'est plus la dernière colonne.
 - Lecture de `score_current` et de `score_history` (tendance), jamais de recalcul, sans échec ni création de base si elle est absente ou antérieure à `SCHEMA_SCORE`.
 
@@ -81,7 +81,7 @@ journey
 > `docs/api-console.md`, `README.md`, `CHANGELOG.md` et les docs qui citent les colonnes de `site list`.
 
 - Jour UTC, tendance, champ additif, paragraphe « Base de données » (base ancienne : `score` nul, 200), mention que la sortie console n'est pas destinée à un client.
-- README (ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (corriger `$4` en `$5` : le runtime est déjà la cinquième colonne ; l'ajout d'une dernière colonne ne change aucun rang), `inventaire.md` si son exemple cite les colonnes, `hebergement.md` (retour arrière) ; entrée de changelog en anglais.
+- README (ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (corriger `$4` en `$5` et « quatrième colonne » en « cinquième » : le runtime est déjà la cinquième ; l'ajout d'une dernière colonne ne change aucun rang), `hebergement.md` (retour arrière) ; `inventaire.md:74` ne cite pas l'ordre des colonnes : rien à changer ; entrée de changelog en anglais.
 - Exemples en `site-a`, `site-b` et IP RFC 5737.
 
 ### `4)` Console
@@ -94,7 +94,7 @@ journey
 
 | Task | Acceptance criteria |
 | ---- | ------------------- |
-| 1 | `tests/cli.rs` suit `SCHEMA_SCORE` ; sortie testée sur un site sain, un site sous le seuil de couverture et un site plafonné ; les trois assertions de `site list` de `tests/cli.rs` sont adaptées ; la phrase de cadrage figure dans `status` et dans l'aide |
+| 1 | `tests/cli.rs` suit `SCHEMA_SCORE` ; la phrase de cadrage et les libellés de plafond du plan sont asserts à l'identique ; sortie testée sur un site sain, un site sous le seuil de couverture et un site plafonné ; les trois assertions de `site list` de `tests/cli.rs` sont adaptées ; la phrase de cadrage figure dans `status` et dans l'aide |
 | 2 | Les schémas existants passent sans changement ; `score` est nul pour un site jamais évalué |
 | 3 | Les exemples n'utilisent que `site-a`, `site-b` et des IP RFC 5737 ; l'entrée du changelog est en anglais |
 | 4 | `contract.rs` passe sur une base contenant `score_current` |

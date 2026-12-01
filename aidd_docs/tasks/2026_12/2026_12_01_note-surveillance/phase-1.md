@@ -16,8 +16,8 @@ status: todo
 │   ├── score.md          ✅ formule, table de rattachement, plafonds, barème, lettres, couverture, rétention, phrase de cadrage, jour UTC
 │   └── decisions.md      ✏️ une ligne par valeur figée (poids, barème, seuils, plafonds, rétention, version 1)
 └── src/
-    ├── lib.rs            ✏️ pub mod site_score
-    └── site_score/mod.rs      ✅ module pur : Category, category_of, Input, SiteScore, compute
+    ├── lib.rs                ✏️ pub mod site_score
+    └── site_score/mod.rs     ✅ module pur : Category, category_of, Input, SiteScore, compute
 ```
 
 ## User Journey
@@ -65,7 +65,7 @@ journey
 > Valeurs du plan dans `decisions.md`, formule dans `docs/score.md`.
 
 - Figer poids, barème, seuils, lettres, plafonds, rétention (400 jours) et version 1.
-- Écrire dans `docs/score.md` : jour UTC, tendance entre les points courants et le point `day` de J − 30 de même version, couverture = somme des poids évalués, points = observation de problèmes (à lire avec la couverture), plafond B sans agent ni inventaire (couverture 85, 75 ou 60), double effet de `inventaire-perime-*` et du rapprochement en échec, racine introuvable plafonnée à D, site injoignable (note inchangée un jour, « injoignable » dans `status`), tous les sites WordPress à B au plus tant que Wordfence est refusé, coût des informations dérogées, agent muet, seuil max(24 h, `agent_silence`), retour arrière (une base 0024 est refusée par l'ancien binaire), retrait d'un contrôle, `site remove` sans clé, phrase de cadrage (« mesure ce que Vigie observe, ne garantit pas que le site est sûr »), cause du plafond affichée avec les points.
+- Écrire dans `docs/score.md` : jour UTC, tendance entre les points courants et le point `day` de J − 30 de même version, couverture = somme des poids évalués, points = observation de problèmes (à lire avec la couverture), plafond B sans agent ni inventaire (couverture 85, 75 ou 60), double effet de `inventaire-perime-*` et du rapprochement en échec, racine introuvable plafonnée à D, site injoignable (note inchangée un jour, « injoignable » dans `status`), tous les sites WordPress à B au plus tant que Wordfence est refusé, coût des informations dérogées, agent muet, seuil max(24 h, `agent_silence`), retour arrière (une base 0024 est refusée par l'ancien binaire), retrait d'un contrôle, `site remove` sans clé, phrase de cadrage et libellés exacts des causes de plafond (constantes du plan, testées), raison de chaque catégorie non évaluée, cause du plafond affichée avec les points.
 
 ### `2)` Module `site_score`
 
