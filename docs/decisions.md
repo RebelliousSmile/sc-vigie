@@ -640,3 +640,23 @@ Restent à faire : la vérification de la provenance SLSA (tâche 1), depuis un
 poste qui atteint `tuf-repo-cdn.sigstore.dev` (injoignable du conteneur de
 développement, constaté de nouveau le 2026-10-23) ; la somme du binaire
 épinglé, elle, est identique à `osv-scanner_SHA256SUMS` de la release v2.6.0.
+
+## Note de surveillance par site (issue #66)
+
+Formule complète : [`score.md`](./score.md). Plan :
+`aidd_docs/tasks/2026_12/2026_12_01_note-surveillance/`.
+
+| Valeur | Décision du 2026-12-01 | Raison |
+| --- | --- | --- |
+| Libellé | « Note de surveillance », jamais « note de sécurité ». La phrase de cadrage accompagne la lettre partout où elle est affichée | Elle mesure ce que Vigie observe, pas la sécurité du site |
+| Catégories et poids (somme 100) | transport 25, exposition 25, composants 25, intégrité 15, en-têtes 10. Dix contrôles notés, sept hors note (`content`, `heartbeat`, `custom`, `logs`, `agent:errors`, `typology`, `vulns-sync`) | Disponibilité et exploitation ne sont pas de la sécurité : une panne de cinq minutes ne doit pas valoir un D |
+| Barème | Une catégorie part de 100 : critique −40, avertissement −15, information −3, plancher 0 ; un incident ouvert compte une fois | Un composant à 40 failles vaut un constat |
+| Points | Σ(poids × note de catégorie) ÷ 100, division entière, sur les cinq catégories à poids plein, évaluées ou non | Monotone par construction : un constat de plus ou une perte d'évaluation ne relèvent ni points ni lettre |
+| Plafonds | critique ouvert → 64 (D) ; dérive d'empreinte (`agent:integrity`) → 79 (C) ; avertissement ouvert → 89 (B) ; couverture < 100 → lettre B au plus | Un A exige zéro avertissement et une mesure complète |
+| Couverture | Somme des poids des catégories évaluées ; sous 50 : ni points ni lettre | Seule la couverture sanctionne un manque de mesure |
+| Lettres | A ≥ 90, B ≥ 80, C ≥ 65, D ≥ 50, E ≥ 35, F en dessous | Seuils cohérents avec les plafonds (64 donne D, 79 C, 89 B) |
+| Évalué | Contrôles externes : dernier succès (`check_runs.last_ok`) de moins de max(24 h, 2 × intervalle). Agent : dernier rapport accepté de moins de max(24 h, `agent_silence`). Intégrité : référence d'empreintes requise. Composants : inventaire reçu, non vide, non périmé (`seen_at`), rapproché, toutes les sources attendues déclarées, prêtes et chargées | Chaque source existe déjà dans la base |
+| Raison de non-évaluation | Un code ASCII unique par catégorie, par table de précédence (`score.md`) | Une note se justifie par sa cause |
+| Dérogation, `ack`, `snooze` | Un groupe dérogé reste en information et compte comme tel, avec « dont N groupes dérogés » ; `ack` et `snooze` n'influent pas | États existants, honnêtes quand ils sont affichés |
+| Historique | `score_current` (une ligne par site) et `score_history` (`day` : pire état du jour UTC ; `letter` : changement de lettre, au plus un par heure) ; écrit par `tick` seul ; rétention 400 jours, dernier point `letter` conservé | `serve` n'écrit pas la note |
+| Version de formule | 1 ; incrémentée à chaque changement de barème, de table ou de contrôle noté | Un nouveau contrôle change la note de tous les sites |

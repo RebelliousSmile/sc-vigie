@@ -21,7 +21,12 @@
 //!    envoie les e-mails en attente (ouvertures, clôtures, rappels) jusqu'à
 //!    50 s, y compris ceux des rapports d'agent acceptés par `serve`, groupés
 //!    par site au-delà de cinq pour le contrôle `vulns`. Ce qui n'a pas pu
-//!    partir reste en attente pour le passage suivant.
+//!    partir reste en attente pour le passage suivant ;
+//! 7. calcule la note de surveillance de chaque site (#66, `docs/score.md`)
+//!    entre la clôture « plus surveillé » et les e-mails, sites les plus
+//!    anciennement notés d'abord, sous l'échéance qui réserve les envois (le
+//!    premier site est toujours noté). Une erreur de lecture ou d'écriture est
+//!    journalisée et ne retarde aucun e-mail.
 
 use std::time::{Duration, Instant};
 
@@ -39,6 +44,7 @@ use crate::finding::Finding;
 use crate::http::{Http, REQUEST_TIMEOUT, Trust};
 use crate::logs::alwaysdata::AlwaysdataSource;
 use crate::logs::source::{Cursor, LogSource, SourceError};
+use crate::site_score::inputs::{Reader, Shared};
 use crate::store::{Agent, Incident, META_TYPOLOGY_TICK, Notified, RunRecord, Store};
 use crate::vulns::enrich_store::StoreTables;
 use crate::vulns::matching::pass::{self as matching_pass, Budget, PassReport};
@@ -298,6 +304,14 @@ pub fn run_with_sources(
         Err(err) => log::error!("purge des erreurs : {err:#}"),
     }
     purge_analysis(&mut store, now);
+    // Note de surveillance (#66) : 400 jours, dernier point `letter` gardé.
+    match store.purge_score_history(now) {
+        Ok(0) => {}
+        Ok(points) => {
+            log::info!("note : {points} point(s) d'historique de plus de 400 jours purgés")
+        }
+        Err(err) => log::error!("purge de l'historique des notes : {err:#}"),
+    }
     // Inventaires : dernier et 30 jours d'historique par (site, source) ; le
     // dernier d'une source que le site ne déclare plus part aussi après 30
     // jours.
@@ -423,6 +437,7 @@ pub fn run_with_sources(
         );
     }
     vulns_freshness(&mut store, config, now);
+    score_sites(&mut store, config, now, sends_reserved);
 
     summary.emails_sent = notify(
         &mut store,
@@ -440,6 +455,74 @@ pub fn run_with_sources(
     );
     summary.emails_pending = store.pending_notifications(now)?;
     Ok(summary)
+}
+
+/// Note de surveillance de chaque site (#66). Infaillible comme
+/// [`vulns_freshness`] : toute erreur est journalisée et le passage continue
+/// vers `notify`. Les sites sont parcourus du plus anciennement noté au plus
+/// récent (un site sans ligne d'abord), pour qu'aucun ne soit affamé ; le
+/// premier est toujours noté, les suivants seulement avant l'échéance.
+pub fn score_sites(store: &mut Store, config: &Config, now: i64, deadline: Instant) {
+    if store
+        .schema_version()
+        .is_ok_and(|v| v < crate::store::SCHEMA_SCORE)
+    {
+        return;
+    }
+    if let Err(err) = score_sites_inner(store, config, now, deadline) {
+        log::error!("note de surveillance : {err:#}");
+    }
+}
+
+fn score_sites_inner(
+    store: &mut Store,
+    config: &Config,
+    now: i64,
+    deadline: Instant,
+) -> Result<()> {
+    // `agents` est relu : un rapport a pu arriver pendant le passage.
+    let agents = store.agents()?;
+    let baselines = store.baseline_sites()?;
+    let open = store.open_incidents()?;
+    let last_ok = store.last_ok_by_check()?;
+    let shared = Shared::read(store, config, &open, now);
+    let current = store.score_all()?;
+    let mut order: Vec<&Site> = config.sites.iter().collect();
+    order.sort_by_key(|site| match current.iter().find(|c| c.site == site.id) {
+        None => (0, 0),
+        Some(c) => (1, c.at),
+    });
+    for (index, site) in order.iter().enumerate() {
+        if index > 0 && Instant::now() >= deadline {
+            log::warn!("échéance de la note atteinte, la suite au passage suivant");
+            break;
+        }
+        let scored = {
+            let reader = Reader {
+                store,
+                shared: &shared,
+                agents: &agents,
+                baselines: &baselines,
+                open: &open,
+                last_ok: &last_ok,
+                now,
+            };
+            reader
+                .assemble(site)
+                .map(|input| crate::site_score::compute(&input))
+        };
+        match scored {
+            Ok(score) => {
+                if let Err(err) = store.record_score(&site.id, now, &score) {
+                    log::error!("{} : note non enregistrée : {err:#}", site.id);
+                }
+            }
+            Err(err) => log::error!("{} : note non calculée : {err:#}", site.id),
+        }
+    }
+    let ids: Vec<&str> = config.sites.iter().map(|s| s.id.as_str()).collect();
+    store.forget_scores_except(&ids)?;
+    Ok(())
 }
 
 /// Rapprochement inventaire × failles (#21) : l'étape entière est

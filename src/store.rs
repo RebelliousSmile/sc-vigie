@@ -118,6 +118,9 @@ const MIGRATIONS: &[&str] = &[
     // Fichier 0023 : erreurs des sites (#52), `site_keys.last_errors_seq` et
     // `error_groups`. Version : [`SCHEMA_ERRORS`].
     include_str!("../migrations/0023.sql"),
+    // 24 : note de surveillance (#66) : `check_runs.last_ok`, `score_current`
+    // et `score_history`.
+    include_str!("../migrations/0024.sql"),
 ];
 
 /// Version d'une migration : sa place dans [`MIGRATIONS`], plus un.
@@ -201,6 +204,10 @@ pub const SCHEMA_SNOOZE: usize = version_of(include_str!("../migrations/0022.sql
 /// Version de schéma à partir de laquelle les erreurs des sites sont reçues
 /// et lues (issue #52, fichier `0023.sql`).
 pub const SCHEMA_ERRORS: usize = version_of(include_str!("../migrations/0023.sql"));
+/// Version de schéma à partir de laquelle la note de surveillance existe
+/// (issue #66, fichier `0024.sql`) : `check_runs.last_ok`, `score_current` et
+/// `score_history`.
+pub const SCHEMA_SCORE: usize = version_of(include_str!("../migrations/0024.sql"));
 /// Durées de sourdine admises, en secondes : fermées, pour qu'un jeton volé
 /// ne retarde jamais une alerte de plus de 7 jours.
 pub const SNOOZE_24H: i64 = 24 * 3600;
@@ -815,7 +822,20 @@ fn check_run_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<CheckRun> {
     })
 }
 
+/// Version de schéma lue sur une connexion : `record_result_in` reçoit une
+/// connexion, parfois une transaction de l'ingestion, qui ne migre pas.
+pub(crate) fn schema_version_of(conn: &Connection) -> usize {
+    conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
+        .ok()
+        .and_then(|v| usize::try_from(v).ok())
+        .unwrap_or(0)
+}
+
 /// Enregistre le dernier passage d'un contrôle, à la place du précédent.
+/// Deux `INSERT` : sur une base antérieure à [`SCHEMA_SCORE`] (`serve`
+/// migre « au mieux »), `last_ok` n'existe pas et un rapport d'agent doit
+/// rester accepté. `last_ok` garde le dernier passage concluant : écrit
+/// quand le résultat n'est pas une erreur, conservé sinon.
 pub(crate) fn record_result_in(
     conn: &Connection,
     site: &str,
@@ -823,14 +843,27 @@ pub(crate) fn record_result_in(
     now: i64,
     record: &RunRecord,
 ) -> Result<()> {
-    conn.execute(
+    let sql = if schema_version_of(conn) >= SCHEMA_SCORE {
+        "INSERT INTO check_runs
+           (site, check_name, last_run, result, severity, detail, duration_ms, observed, last_ok)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, CASE WHEN ?4 <> 'error' THEN ?3 END)
+         ON CONFLICT (site, check_name) DO UPDATE SET last_run = excluded.last_run,
+           result = excluded.result, severity = excluded.severity,
+           detail = excluded.detail, duration_ms = excluded.duration_ms,
+           observed = excluded.observed,
+           last_ok = CASE WHEN excluded.result <> 'error' THEN excluded.last_run
+                          ELSE check_runs.last_ok END"
+    } else {
         "INSERT INTO check_runs
            (site, check_name, last_run, result, severity, detail, duration_ms, observed)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT (site, check_name) DO UPDATE SET last_run = excluded.last_run,
            result = excluded.result, severity = excluded.severity,
            detail = excluded.detail, duration_ms = excluded.duration_ms,
-           observed = excluded.observed",
+           observed = excluded.observed"
+    };
+    conn.execute(
+        sql,
         params![
             site,
             check,
@@ -1447,6 +1480,7 @@ impl Store {
     pub fn remove_key(&mut self, site: &str, now: i64) -> Result<bool> {
         let match_tables = self.schema_version()? >= SCHEMA_VULNS_MATCH;
         let error_tables = self.schema_version()? >= SCHEMA_ERRORS;
+        let score_tables = self.schema_version()? >= SCHEMA_SCORE;
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -1480,6 +1514,13 @@ impl Store {
         }
         if match_tables {
             crate::vulns::matching::store::forget_site(&tx, site, now)?;
+        }
+        // Note de surveillance (#66) : l'historique ne part que si des clés
+        // ont été retirées ; un site sans clé garde ses notes (la commande
+        // est refusée).
+        if score_tables && removed > 0 {
+            tx.execute("DELETE FROM score_current WHERE site = ?1", [site])?;
+            tx.execute("DELETE FROM score_history WHERE site = ?1", [site])?;
         }
         tx.commit()?;
         Ok(removed > 0)
@@ -3677,6 +3718,8 @@ mod tests {
             ("index", "log_signatures_site"),
             ("index", "log_verdicts_generated"),
             ("index", "log_verdicts_score"),
+            ("index", "score_history_at"),
+            ("index", "score_history_day"),
             ("index", "site_inventory_components_base"),
             ("index", "site_inventory_components_inventory"),
             ("index", "site_inventory_received"),
@@ -3716,6 +3759,8 @@ mod tests {
             ("table", "meta"),
             ("table", "pairings"),
             ("table", "reports"),
+            ("table", "score_current"),
+            ("table", "score_history"),
             ("table", "site_inventory"),
             ("table", "site_inventory_components"),
             ("table", "site_inventory_keys"),
@@ -3759,7 +3804,15 @@ mod tests {
         };
         assert_eq!(
             columns("check_runs")[3..],
-            ["result", "severity", "detail", "duration_ms", "observed"]
+            [
+                "result",
+                "severity",
+                "detail",
+                "duration_ms",
+                "observed",
+                // Migration 24 : dernier passage concluant (#66).
+                "last_ok"
+            ]
         );
         // Migration 14 : constats écartés, raison de clôture.
         assert_eq!(
@@ -4152,7 +4205,8 @@ mod tests {
         }
         let store = Store::open(&path).expect("open");
         assert_eq!(store.schema_version().expect("version"), MIGRATIONS.len());
-        assert_eq!(SCHEMA_ERRORS, MIGRATIONS.len());
+        assert_eq!(SCHEMA_SCORE, MIGRATIONS.len());
+        assert_eq!(SCHEMA_ERRORS + 1, SCHEMA_SCORE);
         assert_eq!(SCHEMA_SNOOZE + 1, SCHEMA_ERRORS);
         assert_eq!(SCHEMA_VULNS_MATCH + 1, SCHEMA_SNOOZE);
         assert_eq!(SCHEMA_INVENTORY_KEYS + 1, SCHEMA_VULNS_MATCH);

@@ -250,7 +250,10 @@ Code : `src/vulns/sources/wordfence.rs`. Plan :
   (`secret.rs`, mêmes règles que les clés du canal de commandes), fichier
   ordinaire exigé avant l'ouverture (une FIFO ne bloque pas), 1 Kio lu au
   plus, `[A-Za-z0-9._~+/=-]{16,512}`, lu à chaque synchronisation, jamais
-  copié en base ni en journal ; `Authorization: Bearer <jeton>` [NV] en
+  copié en base ni en journal ; `tick` le lit aussi, par `ready`, pour la
+  note de surveillance (#66, `docs/score.md`) : une source refusée n'est pas
+  une source non chargée, et le jeton doit être lisible par le même
+  utilisateur `vigie` que pour la synchronisation ; `Authorization: Bearer <jeton>` [NV] en
   valeur d'en-tête marquée sensible. Seul hôte `www.wordfence.com` : une
   redirection vers un autre hôte est refusée, le jeton ne part nulle part
   ailleurs. 401 et 403 : « jeton refusé », sans le corps.

@@ -9,6 +9,14 @@ Until 2026-11-10 this repository also held the PrestaShop module `sc_alwaysdata`
 
 ## [Unreleased]
 
+### Added
+- Per-site monitoring score (#66, `docs/score.md`): `tick` computes a letter (A to F), integer points (0 to 100), a coverage and a formula version for every site, from its open findings and from what each category could actually observe. Five weighted categories (transport, exposure, components, integrity, headers), ten scored checks and seven out-of-score ones; penalties of 40, 15 and 3 per critical, warning and information; caps (a critical caps at D, a fingerprint drift at C, any warning at B, incomplete coverage at B; below 50 coverage no points and no letter). Monotone by construction: one more finding or one lost evaluation never raises points or letter. Every unevaluated category carries an ASCII reason code. Pure module `site_score`, integer arithmetic only; migration file `0024.sql` adds `check_runs.last_ok` (last conclusive run, so a transient error does not lose an evaluation), `score_current` and `score_history` (worst state of the UTC day, one point per letter change at most hourly, 400 days, last letter point kept). `vigie status` shows a note line and the framing sentence per site, `vigie site list` gains a last column (`B 100/85`), the API gains an additive optional `score` field in `overview` and `sites/{id}`, `null` on a database older than schema 24. Console output is not meant for clients: components carry no redistribution filter
+
+### Changed
+- `vigie site list` now ends with the score column; the runtime is the fifth column, no longer the last (`docs/audit-chemin-critique.md` used `$4` for it, which was already wrong)
+- `vigie site remove` also deletes the score history, but only when keys were removed (a site without a key keeps its scores; the command stays refused)
+- `tick` reads the Wordfence token (through `ready`) like `vulns sync`, with the same user, to tell a refused source from one not yet loaded
+
 ### Changed
 - The PrestaShop module, its tests, its `module` workflow and its deployment tooling (`scripts/deploy.mjs`, `package.json`, `deploy/targets.example.json`) left the repository; `deploy-lib.mjs` and its tests keep only what the watcher and agent deployments use
 - The Vigie sources moved from `vigie/` to the repository root; paths in workflows, deployment scripts and docs follow

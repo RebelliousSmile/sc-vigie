@@ -24,6 +24,7 @@ pub mod report;
 pub mod request_id;
 pub mod secret;
 pub mod serve;
+pub mod site_score;
 pub mod store;
 pub mod tick;
 pub mod vulns;

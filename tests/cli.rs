@@ -53,8 +53,8 @@ fn tick_then_status_succeeds_and_migrations_rerun_cleanly() {
     let after = vigie(&config, &["status"]);
     assert!(after.status.success(), "{after:?}");
     let stdout = String::from_utf8_lossy(&after.stdout);
-    // Dernière migration : les erreurs des sites (#52).
-    let schema = format!("schéma v{}", vigie::store::SCHEMA_ERRORS);
+    // Dernière migration : la note de surveillance (#66).
+    let schema = format!("schéma v{}", vigie::store::SCHEMA_SCORE);
     assert!(stdout.contains(&schema), "{stdout}");
     assert!(stdout.contains("→ ok"), "{stdout}");
     assert!(stdout.contains("incidents ouverts : aucun"), "{stdout}");
@@ -341,7 +341,12 @@ fn a_key_is_refused_for_a_site_without_the_php_runtime() {
         }
         assert!(!dir.path().join("vigie.db").exists(), "{extra:?}");
         let out = vigie(&config, &["site", "list"]);
-        let expected = if extra.is_empty() { "\t-" } else { "" };
+        // Runtime puis note de surveillance (#66) : `n/d` sans base.
+        let expected = if extra.is_empty() {
+            "\t-\tn/d"
+        } else {
+            "\tn/d"
+        };
         assert!(stdout(&out).trim_end().ends_with(expected), "{out:?}");
     }
 
@@ -350,7 +355,7 @@ fn a_key_is_refused_for_a_site_without_the_php_runtime() {
     let out = vigie(&config, &["site", "add", "site-a", "--pubkey", KEY_1]);
     assert!(out.status.success(), "implicite pour wordpress : {out:?}");
     let out = vigie(&config, &["site", "list"]);
-    assert!(stdout(&out).trim_end().ends_with("\tphp"), "{out:?}");
+    assert!(stdout(&out).trim_end().ends_with("\tphp\tn/d"), "{out:?}");
 }
 
 /// Clé enregistrée quand le site était en PHP, puis `runtime` retiré de la
@@ -629,7 +634,7 @@ fn a_public_key_is_registered_once_whatever_the_command() {
     assert!(line("site-b").contains("inventaire : ci"), "{list}");
     assert!(line("site-b").contains("sans agent"), "{list}");
     assert!(line("site-c").contains("inventaire : —"), "{list}");
-    assert!(line("site-b").ends_with("\tstatic"), "{list}");
+    assert!(line("site-b").ends_with("\tstatic\tn/d"), "{list}");
 
     // Rotation : l'ancienne clé d'inventaire redevient libre.
     let out = vigie(
@@ -685,4 +690,155 @@ fn a_public_key_is_registered_once_whatever_the_command() {
         ),
         1
     );
+}
+
+// Note de surveillance (#66, `docs/score.md`).
+
+#[path = "support/schema23.rs"]
+mod schema23;
+
+/// Écrit la note de `site-a` dans la base de `dir` (sans réseau).
+fn seed_score(dir: &Path, input: &vigie::site_score::Input) {
+    let mut store = vigie::store::Store::open(&dir.join("vigie.db")).expect("open");
+    let score = vigie::site_score::compute(input);
+    store
+        .record_score("site-a", 1_800_000_000, &score)
+        .expect("record_score");
+}
+
+fn open_finding(
+    control: vigie::capability::Control,
+    severity: vigie::finding::Severity,
+) -> vigie::site_score::OpenFinding {
+    vigie::site_score::OpenFinding { control, severity }
+}
+
+#[test]
+fn status_and_site_list_show_the_score_its_cap_and_the_reasons() {
+    use vigie::site_score::{Evaluation, Input, Reason};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let config = write_config(dir.path(), SITE_A);
+    let mut input = Input::healthy();
+    input.evaluations[3] = Evaluation::not(Reason::SourceRefused("wordfence".into()));
+    seed_score(dir.path(), &input);
+
+    let status = stdout(&vigie(&config, &["status"]));
+    assert!(
+        status.contains("note : B 100/100, couverture 75 %"),
+        "{status}"
+    );
+    assert!(status.contains("formule v1"), "{status}");
+    assert!(status.contains("plafond : couverture 75"), "{status}");
+    assert!(
+        status.contains("composants non évalués : source wordfence refusée"),
+        "{status}"
+    );
+    assert!(status.contains(vigie::site_score::FRAMING), "{status}");
+    let list = stdout(&vigie(&config, &["site", "list"]));
+    assert!(list.trim_end().ends_with("\tphp\tB 100/75"), "{list}");
+}
+
+#[test]
+fn status_shows_a_critical_cap_and_the_open_criticals_under_half_coverage() {
+    use vigie::capability::Control;
+    use vigie::checks::CheckKind;
+    use vigie::finding::Severity;
+    use vigie::site_score::{Evaluation, Input, Reason};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let config = write_config(dir.path(), SITE_A);
+    let mut input = Input::healthy();
+    input.findings.push(open_finding(
+        Control::Check(CheckKind::Exposed),
+        Severity::Critical,
+    ));
+    seed_score(dir.path(), &input);
+    let status = stdout(&vigie(&config, &["status"]));
+    assert!(status.contains("note : D 64/100"), "{status}");
+    assert!(status.contains("plafond : critique ouvert"), "{status}");
+    let list = stdout(&vigie(&config, &["site", "list"]));
+    assert!(list.trim_end().ends_with("\tD 64/100"), "{list}");
+
+    // Sous couverture 50 : ni points ni lettre, mais les critiques se voient.
+    let mut input = Input::healthy();
+    input.evaluations = std::array::from_fn(|i| {
+        if i == 0 || i == 4 {
+            Evaluation::ok()
+        } else {
+            Evaluation::not(Reason::NeverRun)
+        }
+    });
+    input.findings.push(open_finding(
+        Control::Check(CheckKind::Tls),
+        Severity::Critical,
+    ));
+    seed_score(dir.path(), &input);
+    let status = stdout(&vigie(&config, &["status"]));
+    assert!(status.contains("aucune note"), "{status}");
+    assert!(status.contains("couverture 40 %"), "{status}");
+    assert!(status.contains("critiques ouverts : 1"), "{status}");
+    let list = stdout(&vigie(&config, &["site", "list"]));
+    assert!(list.trim_end().ends_with("\t- -/40"), "{list}");
+}
+
+#[test]
+fn status_says_unreachable_only_for_the_unreachable_key_of_content() {
+    use vigie::finding::{Finding, Severity};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let config = write_config(dir.path(), SITE_A);
+    seed_score(dir.path(), &vigie::site_score::Input::healthy());
+    let mut store = vigie::store::Store::open(&dir.path().join("vigie.db")).expect("open");
+    let keyword = [Finding::new(
+        "site-a",
+        "content",
+        Severity::Critical,
+        "keyword",
+        "mot-clé absent",
+    )];
+    store
+        .reconcile("site-a", "content", &keyword, 1_800_000_000)
+        .expect("reconcile");
+    let status = stdout(&vigie(&config, &["status"]));
+    assert!(!status.contains("injoignable"), "{status}");
+    let down = [Finding::new(
+        "site-a",
+        "content",
+        Severity::Critical,
+        "unreachable",
+        "site injoignable",
+    )];
+    store
+        .reconcile("site-a", "content", &down, 1_800_000_060)
+        .expect("reconcile");
+    let status = stdout(&vigie(&config, &["status"]));
+    assert!(status.contains(", injoignable"), "{status}");
+}
+
+#[test]
+fn a_base_before_the_score_schema_neither_fails_nor_is_created_by_site_list() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let config = write_config(dir.path(), SITE_A);
+    // Aucune base : `n/d`, et site list n'en crée pas.
+    let list = stdout(&vigie(&config, &["site", "list"]));
+    assert!(list.trim_end().ends_with("\tphp\tn/d"), "{list}");
+    assert!(!dir.path().join("vigie.db").exists());
+    // Base à 23 : `status` et `site list` répondent, sans ligne de note.
+    schema23::build(&dir.path().join("vigie.db"));
+    let list = vigie(&config, &["site", "list"]);
+    assert!(list.status.success(), "{list:?}");
+    assert!(stdout(&list).trim_end().ends_with("\tphp\tn/d"));
+    let status = stdout(&vigie(&config, &["status"]));
+    assert!(!status.contains("note :"), "{status}");
+    assert!(status.contains("schéma v23"), "{status}");
+}
+
+#[test]
+fn the_status_help_carries_the_framing_sentence() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let config = write_config(dir.path(), SITE_A);
+    let out = vigie(&config, &["status", "--help"]);
+    let help = stdout(&out)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(help.contains(vigie::site_score::FRAMING), "{help}");
 }

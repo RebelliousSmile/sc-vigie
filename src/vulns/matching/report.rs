@@ -220,6 +220,16 @@ pub fn counts(results: &[ComponentResult], rows: &[Row], now: i64) -> (usize, us
     c
 }
 
+/// Groupes dérogés : ceux qu'une dérogation valide couvre pour toutes leurs
+/// vues, agrégés par (base, clé de groupe), toutes sources confondues (note de
+/// surveillance, #66). Des dérogations expirées ou caduques ne comptent pas.
+pub fn waived_groups(results: &[ComponentResult], rows: &[Row], now: i64) -> usize {
+    lines(results, rows, now)
+        .iter()
+        .filter(|l| l.waiver.is_some() && !l.open)
+        .count()
+}
+
 fn group_text(
     line: &Line<'_>,
     attribution: &dyn Fn(&MemberFacts) -> Option<String>,

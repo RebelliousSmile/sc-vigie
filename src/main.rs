@@ -23,15 +23,15 @@ use vigie::config::{self, ConfigError, Runtime};
 use vigie::device::{self, PAIRING_TTL};
 use vigie::finding::Severity;
 use vigie::store::{
-    AckOutcome, Agent, KeyOutcome, META_TYPOLOGY_SERVE, META_TYPOLOGY_TICK, RevokeOutcome,
-    SCHEMA_AGENT_SOURCES, SCHEMA_AGENTS, SCHEMA_COMMANDS, SCHEMA_DEVICES, SCHEMA_FINDINGS,
-    SCHEMA_INCIDENTS, SCHEMA_META, Store,
+    AckOutcome, Agent, Incident, KeyOutcome, META_TYPOLOGY_SERVE, META_TYPOLOGY_TICK,
+    RevokeOutcome, SCHEMA_AGENT_SOURCES, SCHEMA_AGENTS, SCHEMA_COMMANDS, SCHEMA_DEVICES,
+    SCHEMA_FINDINGS, SCHEMA_INCIDENTS, SCHEMA_META, Store,
 };
 use vigie::vulns::exploit::{Cve, Exploitation, ppm_text};
 use vigie::vulns::matching::report as matching_report;
 use vigie::vulns::matching::store as matching_store;
 use vigie::vulns::{self, enrich_store, store as vulns_store};
-use vigie::{human_age, iso_utc, recommend, serve, tick};
+use vigie::{human_age, iso_utc, recommend, serve, site_score, tick};
 
 /// Code de retour d'une configuration invalide ou introuvable.
 const EXIT_CONFIG: u8 = 2;
@@ -69,7 +69,11 @@ enum Command {
         #[arg(long, required = true)]
         once: bool,
     },
-    /// État du veilleur : sites, incidents ouverts, dernier passage
+    /// État du veilleur : sites, note de surveillance, incidents ouverts,
+    /// dernier passage
+    ///
+    /// Note de surveillance : mesure ce que Vigie observe, ne garantit pas que
+    /// le site est sûr.
     Status,
     /// Sites surveillés et clés de leurs agents
     Site {
@@ -556,20 +560,31 @@ fn site(config: &config::Config, action: SiteAction, now: i64) -> anyhow::Result
     match action {
         SiteAction::List => {
             let agents = read_agents(config)?;
-            let keys = match Store::open_read(&config.database)? {
+            let reader = Store::open_read(&config.database)?;
+            let keys = match &reader {
                 Some(store) => store.sites_with_keys()?,
                 None => Vec::new(),
             };
             for site in &config.sites {
                 let agent = agents.iter().find(|a| a.site == site.id);
                 let keys = keys.iter().find(|k| k.site == site.id);
+                // Note de surveillance (#66) : lue, jamais recalculée ; une
+                // erreur de lecture vaut « n/d ».
+                let score = reader.as_ref().and_then(|store| {
+                    store
+                        .score_current(&site.id)
+                        .map_err(|err| log::error!("{} : note illisible : {err:#}", site.id))
+                        .ok()
+                        .flatten()
+                });
                 println!(
-                    "{}\t{}\t{}\tinventaire : {}\t{}",
+                    "{}\t{}\t{}\tinventaire : {}\t{}\t{}",
                     site.id,
                     site.url,
                     agent_state(site, agent, now),
                     inventory_state(site, keys),
-                    site.effective_runtime().map_or("-", Runtime::as_str)
+                    site.effective_runtime().map_or("-", Runtime::as_str),
+                    site_score::render::list_column(score.as_ref())
                 );
             }
         }
@@ -1249,6 +1264,11 @@ fn status(config: &config::Config, now: i64) -> anyhow::Result<()> {
         None => Vec::new(),
     };
     println!("sites : {}", config.sites.len());
+    let open_for_notes: Vec<Incident> = match &store {
+        Some(store) => store.open_incidents()?,
+        None => Vec::new(),
+    };
+    let mut any_note = false;
     for site in &config.sites {
         let last = runs
             .iter()
@@ -1267,6 +1287,10 @@ fn status(config: &config::Config, now: i64) -> anyhow::Result<()> {
             );
         }
         print_site_vulns(store.as_ref(), site)?;
+        any_note |= print_site_score(store.as_ref(), site, &open_for_notes, now);
+    }
+    if any_note {
+        println!("{}", site_score::render::framing());
     }
     print_vulns_status(config, store.as_ref(), now)?;
     if let Some(store) = &store {
@@ -1310,6 +1334,46 @@ fn status(config: &config::Config, now: i64) -> anyhow::Result<()> {
     } else {
         bail!("tick en retard ou absent")
     }
+}
+
+/// Note de surveillance d'un site (#66) : lue dans `score_current`, jamais
+/// recalculée. Une erreur de lecture est journalisée et le site s'affiche
+/// sans note. `injoignable` : un incident `content` de clé `unreachable` est
+/// ouvert (les autres contrôles externes ne tournent plus). Rend `true` si une
+/// note a été affichée.
+fn print_site_score(
+    store: Option<&Store>,
+    site: &config::Site,
+    open: &[Incident],
+    now: i64,
+) -> bool {
+    let Some(store) = store else {
+        return false;
+    };
+    let score = match store.score_current(&site.id) {
+        Ok(Some(score)) => score,
+        Ok(None) => return false,
+        Err(err) => {
+            log::error!("{} : note illisible : {err:#}", site.id);
+            println!("    note : n/d");
+            return false;
+        }
+    };
+    let trend = store
+        .score_trend(&site.id, score.version, now, score.points)
+        .unwrap_or_else(|err| {
+            log::error!("{} : tendance illisible : {err:#}", site.id);
+            None
+        });
+    let unreachable = open.iter().any(|i| {
+        i.site == site.id && i.check_name == "content" && i.finding_key() == Some("unreachable")
+    });
+    for line in
+        site_score::render::status_lines(&score, trend, &human_age(now - score.at), unreachable)
+    {
+        println!("{line}");
+    }
+    true
 }
 
 /// Ligne « failles » d'un site surveillé par le contrôle `vulns` (#21) :

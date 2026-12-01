@@ -749,6 +749,19 @@ async fn populated() -> (Veilleur, Seeds) {
     store
         .reconcile("site-a", "headers", &[], T0 - 2 * DAY)
         .expect("reconcile");
+    // Note de surveillance (#66) : une catégorie non évaluée et un
+    // avertissement, pour que les clés imbriquées soient relues.
+    let mut input = vigie::site_score::Input::healthy();
+    input.evaluations[3] = vigie::site_score::Evaluation::not(
+        vigie::site_score::Reason::SourceRefused("wordfence".into()),
+    );
+    input.findings.push(vigie::site_score::OpenFinding {
+        control: vigie::capability::Control::Check(vigie::checks::CheckKind::Headers),
+        severity: Severity::Warning,
+    });
+    store
+        .record_score("site-a", T0 - 60, &vigie::site_score::compute(&input))
+        .expect("record_score");
     let audit_key = SigningKey::from_bytes(&[33; 32]);
     store
         .set_commands_enabled("site-a", true, T0 - DAY, &audit_key)
