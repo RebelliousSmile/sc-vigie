@@ -2,23 +2,69 @@
 status: todo
 ---
 
+<!-- Fill or omit these sections; never add, rename, or reorder one. -->
+
 # Instruction: Formule et module `score`
+
+## Architecture projection
+
+> Tree of the final files. ✅ create · ✏️ modify · ❌ delete
+
+```txt
+.
+├── docs/
+│   ├── score.md          ✅ formule, table de rattachement, plafonds, barème, lettres, rétention, phrase de cadrage, jour UTC
+│   └── decisions.md      ✏️ une ligne par valeur figée (poids, barème, seuils, plafonds, rétention, version 1)
+└── src/
+    ├── lib.rs            ✏️ pub mod score
+    └── score.rs          ✅ module pur : Category, category_of, Evidence, Score, compute
+```
+
+## User Journey
+
+```mermaid
+flowchart TD
+  A[constats ouverts + état évalué par catégorie] --> B[rattachement par contrôle]
+  B --> C[note par catégorie]
+  C --> D[moyenne pondérée entière]
+  D --> E[plafonds, couverture, lettre]
+  E --> F[Score]
+```
+
+## Test Scope
+
+```mermaid
+---
+title: Test scope
+---
+journey
+  section Happy path
+    Site sain, cinq catégories évaluées => 100, A, couverture 100: 5: cargo test
+    Un avertissement ouvert => points ≤ 89, lettre B: 5: cargo test
+  section Edge case - plafonds
+    Un critique => ≤ 64 ; agent:integrity ouvert => ≤ 79 ; critique content ou custom => sans effet: 5: cargo test
+    Constat critique + contrôle en erreur => plafond conservé: 5: cargo test
+  section Edge case - couverture
+    Catégorie non évaluée sans constat => exclue, lettre ≤ B ; couverture < 50 => aucune lettre: 5: cargo test
+    Aucune catégorie évaluée ni constat => points vides, sans panique: 5: cargo test
+  section Edge case - propriétés
+    Permutation des constats => même note: 5: cargo test
+    Monotonie à évaluations fixes : un constat de plus ne relève ni points ni lettre: 5: cargo test
+```
 
 ## Tasks to do
 
-1. Figer les valeurs de `plan.md` (poids, barème, seuil de couverture, bornes des lettres, plafonds) dans `docs/decisions.md` et décrire la formule, la table de rattachement et les plafonds dans un nouveau `docs/score.md`.
-2. `src/score.rs` (module pur, sans horloge ni base) :
-   - `Category` (cinq catégories) et `category_of(check: &str, key: &str) -> Option<Category>` par `match` sans joker ; `None` pour les contrôles hors note (`content`, `heartbeat`, `custom`, `logs`, `vulns-sync`) ; un nom absent des deux listes fait échouer un test de cohérence avec `capability::Control::ALL` et les familles `agent:*`.
-   - Entrée : constats ouverts (check, clé, gravité, dérogé ou non) et, par catégorie, un état `Evaluated | NotEvaluated` fourni par l'appelant.
-   - Sortie : `Score { points: u8, letter: Option<Letter>, coverage: u8, categories: [CategoryScore; 5], waived: u32, version: u16 }`.
-3. Table des plafonds par (contrôle, clé), exhaustive ; pour `vulns`, lecture de la gravité déjà calculée.
-4. Tests (voir critères).
+1. Figer dans `docs/decisions.md` et décrire dans `docs/score.md` les valeurs du plan (poids, barème, seuils, lettres, plafonds, rétention 400 jours, version 1) ; y écrire que le jour est UTC, que la tendance exige la même version de formule, qu'un site sans agent plafonne à B, et la phrase de cadrage (« mesure ce que Vigie observe, ne garantit pas que le site est sûr »).
+2. `src/score.rs`, sans horloge, base ni flottant :
+   - `Category` (cinq) et `category_of(check) -> Option<Category>` par `match` sans joker ; `None` pour les sept contrôles hors note.
+   - Entrée : constats ouverts (contrôle, clé, gravité) et, par catégorie, `evaluated: bool`. Sortie : `Score { points: Option<u8>, letter: Option<Letter>, coverage: Option<u8>, categories, version }`.
+   - Une catégorie entre dans la moyenne si évaluée ou porteuse d'un constat ouvert ; la couverture ne compte que les évaluées.
+3. Test de cohérence : chaque nom de `capability::Control::ALL` est classé, en note ou hors note, et un nom inconnu de `category_of` échoue ; les noms viennent du registre, jamais d'une liste recopiée.
 
 ## Test acceptance criteria
 
 | Task | Acceptance criteria |
 | ---- | ------------------- |
-| 1 | `docs/score.md` contient la table de rattachement, le barème, les poids, les bornes des lettres et la phrase de cadrage ; `decisions.md` les reprend |
-| 2 | Aucun `f32`/`f64` dans le module ; un `check` inconnu fait échouer le test de cohérence ; `ack` et `snooze` n'apparaissent pas dans l'entrée |
-| 3 | Chaque plafond a un test ; un critique `content` ou `custom` ne plafonne rien et ne compte pas |
-| 4 | Golden (entrées fixées → points, lettre, couverture) ; permutation des constats sans effet ; site sain = A avec couverture 100 ; un avertissement ; catégorie non évaluée = exclue de la moyenne, lettre ≤ B ; couverture < 50 = aucune lettre ; dérogation comptée et signalée ; monotonie à couverture constante (un constat de plus ne relève jamais points ni lettre), parcourue sur toutes les combinaisons de la grille |
+| 1 | `docs/score.md` contient la table des 17 contrôles, le barème, les poids, les lettres, les plafonds, la rétention et la phrase de cadrage ; `decisions.md` reprend chaque valeur |
+| 2 | Aucun `f32` ni `f64` dans le module ; golden (entrées fixées → points, lettre, couverture) pour un site sain, un avertissement, un critique, 1 critique + 4 avertissements + 33 informations, un site sans agent ; permutation sans effet ; monotonie sur la grille (évaluations fixes, 0 à n constats par gravité et catégorie) ; constat critique avec contrôle en erreur : plafond conservé ; aucune catégorie : `points` vide ; `ack`, `snooze` et constats `_veilleur` n'existent pas dans l'entrée |
+| 3 | Ajouter un contrôle à `Control::ALL` sans le classer fait échouer le test |
