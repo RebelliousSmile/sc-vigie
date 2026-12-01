@@ -18,6 +18,7 @@ status: todo
 ├── tests/
 │   ├── api_read.rs       ✏️ champ score dans les réponses, et base antérieure à `SCHEMA_SCORE` (`score: null`, 200)
 │   └── cli.rs            ✏️ `site list` : assertions de fin de ligne (lignes ~344-345 `"\t-"`, ~353 `"\tphp"`, ~632 `"\tstatic"`) ; tests de `status` et de `--help`
+├── app/src/lib/api.ts                ✏️ type `score`, seulement si un test TS est ajouté
 ├── app/src-tauri/tests/contract.rs   ✏️ `Client::overview()` et `Client::site()` réussissent avec `score`
 ├── docs/
 │   ├── api-console.md    ✏️ champs, jour UTC, paragraphe « Base de données », sortie non destinée à un client
@@ -81,7 +82,8 @@ journey
 > `docs/api-console.md`, `README.md`, `CHANGELOG.md` et les docs qui citent les colonnes de `site list`.
 
 - Jour UTC, tendance, champ additif, paragraphe « Base de données » (base ancienne : `score` nul, 200), mention que la sortie console n'est pas destinée à un client.
-- README (ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (corriger `$4` en `$5` et « quatrième colonne » en « cinquième » : le runtime est déjà la cinquième ; l'ajout d'une dernière colonne ne change aucun rang), `hebergement.md` (retour arrière) ; `inventaire.md:74` ne cite pas l'ordre des colonnes : rien à changer ; entrée de changelog en anglais.
+- README (ligne 24, `vigie status` : ligne de note, couverture, version, tendance, raison ; ligne 25 : le runtime n'est plus en dernière colonne), `audit-chemin-critique.md` (corriger `$4` en `$5` et « quatrième colonne » en « cinquième » : le runtime est déjà la cinquième ; l'ajout d'une dernière colonne ne change aucun rang), `hebergement.md` (retour arrière) ; `inventaire.md:74` ne cite pas l'ordre des colonnes : rien à changer ; entrée de changelog en anglais.
+- `docs/score.md` : exemples de sortie de `status` et de `site list`.
 - Exemples en `site-a`, `site-b` et IP RFC 5737.
 
 ### `4)` Console
