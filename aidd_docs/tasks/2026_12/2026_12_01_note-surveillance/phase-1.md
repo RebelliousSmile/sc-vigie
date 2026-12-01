@@ -44,7 +44,9 @@ journey
     Un avertissement de transport => 89, B: 5: cargo test
   section Edge case - plafonds
     1 critique + 4 avertissements + 33 informations en exposition => 64, D: 5: cargo test
-    Dérive d'intégrité seule => 79, C , agent root ou must-contain critique => D , critique content ou custom => sans effet: 5: cargo test
+    Dérive d'intégrité seule => 79, C: 5: cargo test
+    agent root ou must-contain critique => D: 5: cargo test
+    Critique content ou custom => sans effet: 5: cargo test
     Constat critique + contrôle en erreur => plafond conservé: 5: cargo test
   section Edge case - couverture
     Site sain sans agent => 100 points, lettre B, couverture 85: 5: cargo test
@@ -53,7 +55,7 @@ journey
     Aucune catégorie évaluée => ni points ni lettre: 5: cargo test
     Perte d'évaluation de transport (9 informations, 1 information en composants, intégrité et en-têtes) => 91 points, lettre A puis B: 5: cargo test
     Racine introuvable (agent root critique) sur un site sain => D, cause indiquée: 5: cargo test
-    Pire état du jour   lettre la plus basse d'abord (95 B avant 100 A), puis points, puis couverture: 5: cargo test
+    Pire état du jour (lettre la plus basse d'abord, 95 B avant 100 A, puis points, puis couverture): 5: cargo test
   section Edge case - propriétés
     Permutation des constats => même note: 5: cargo test
     Un constat de plus ou une perte d'évaluation ne relèvent ni points ni lettre: 5: cargo test
@@ -66,7 +68,7 @@ journey
 > Valeurs du plan dans `decisions.md`, formule dans `docs/score.md`.
 
 - Figer poids, barème, seuils, lettres, plafonds, rétention (400 jours) et version 1.
-- Écrire dans `docs/score.md` : jour UTC, tendance entre les points courants et le point `day` de J − 30 de même version, couverture = somme des poids évalués, points = observation de problèmes (à lire avec la couverture), plafond B sans agent ni inventaire (couverture 85, 75 ou 60), double effet de `inventaire-perime-*` et du rapprochement en échec, racine introuvable plafonnée à D, site injoignable (note inchangée un jour, « injoignable » dans `status`), tous les sites WordPress à B au plus tant que Wordfence est refusé, coût des informations dérogées, agent muet, seuil max(24 h, `agent_silence`), retour arrière (une base 0024 est refusée par l'ancien binaire), retrait d'un contrôle, `site remove` sans clé, phrase de cadrage et libellés exacts des causes de plafond (constantes du plan, testées), raison de chaque catégorie non évaluée et sa table de précédence (celle du plan), cause du plafond affichée avec les points, état vide ignoré par le point `day` (« ni points ni lettre » est plus bas que F pour la lettre seulement).
+- Écrire dans `docs/score.md` : jour UTC, tendance entre les points courants et le point `day` de J − 30 de même version, couverture = somme des poids évalués, points = observation de problèmes (à lire avec la couverture), plafond B sans agent ni inventaire (couverture 85, 75 ou 60), double effet de `inventaire-perime-*` et du rapprochement en échec, racine introuvable plafonnée à D, site injoignable (note inchangée un jour, « injoignable » dans `status`), tous les sites WordPress à B au plus tant que Wordfence est refusé, coût des informations dérogées, agent muet, seuil max(24 h, `agent_silence`), retour arrière (une base 0024 est refusée par l'ancien binaire), retrait d'un contrôle, `site remove` sans clé, phrase de cadrage et libellés exacts des causes de plafond (constantes du plan, testées), raison de chaque catégorie non évaluée et sa table de précédence (celle du plan), cause du plafond affichée avec les points, `site remove` : l'historique de note est conservé pour un site sans clé alors que les rapports, logs et inventaires partent déjà (exception volontaire), état vide ignoré par le point `day` (« ni points ni lettre » est plus bas que F pour la lettre seulement).
 
 ### `2)` Module `site_score`
 
@@ -74,6 +76,7 @@ journey
 
 - `Category` (cinq) et `category_of(Control) -> Option<Category>`, `match` exhaustif ; `None` pour les sept contrôles hors note.
 - Entrée : constats ouverts (`Control`, clé, gravité), par catégorie `evaluated: bool` et sa `reason: Option<Reason>` (code court, reprise telle quelle dans `SiteScore.categories`), et `waived_groups: u32`. Sortie : `SiteScore { points: Option<u8>, letter: Option<Letter>, coverage: u8, categories, caps, waived_groups, version }`. Calculs en `u32`, conversion en `u8` à la fin.
+- `impl Display for Reason` (codes courts et rendu « composants non évalués : source wordfence refusée ») et les constantes de libellés (causes de plafond, phrase de cadrage) vivent dans le module pur ; la phase 3 ne fait que les afficher.
 - Points = Σ(poids × note) ÷ 100 sur les cinq catégories, plafonds de gravité ensuite ; couverture < 100 → lettre ≤ B ; couverture < 50 → `points` et `letter` vides.
 
 ### `3)` Tests
